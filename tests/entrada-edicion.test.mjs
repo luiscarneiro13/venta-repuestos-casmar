@@ -89,6 +89,24 @@ test('corregir el costo de la última entrada actualiza el costo del producto y 
   assert.equal(db.prepare('SELECT saldo FROM inventario_movimientos WHERE id = ?').get(ultima.id).saldo, 10)
 })
 
+test('corregir el costo sin enviar márgenes rematerializa con los guardados', () => {
+  const db = base()
+  registrarTasa({ valorBcv: 100, valorUsdt: 120, usuarioId: adminId(db) })
+  const { productoId, proveedorId } = crearProductoYProveedor(db)
+  entrada(db, productoId, 10, 1000, proveedorId) // costo 1000 → valor_usd 2000 (margen 100)
+  const ultima = movs(db, productoId).at(-1)
+
+  // Sin `margenes` en el payload el costo igual se corrige y los precios
+  // materializados se recalculan con los márgenes guardados (regresión:
+  // quedaban obsoletos — el producto quedaba con costo nuevo y precio viejo).
+  editarMovimientoInventario({ id: ultima.id, cantidad: 10, precioCompraUsd: 1500 })
+  assert.equal(db.prepare('SELECT precio_compra_usd FROM productos WHERE id = ?').get(productoId).precio_compra_usd, 1500)
+  const fila = listarPreciosPorProducto(productoId).find((f) => f.tipoPrecioId === tipoFull(db))
+  assert.equal(fila.margen, 100)
+  assert.equal(fila.precioUsd, 3000) // 1500 × (1 + 100%)
+  assert.equal(fila.precioBs, 300000)
+})
+
 test('corregir una entrada vieja no pisa el costo de la más reciente', () => {
   const db = base()
   registrarTasa({ valorBcv: 100, valorUsdt: 120, usuarioId: adminId(db) })

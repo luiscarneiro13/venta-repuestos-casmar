@@ -165,14 +165,19 @@ export function editarMovimientoInventario({ id, cantidad, motivo, proveedorId, 
     })
     if (!esDevolucion) {
       // Solo la última entrada con costo define el costo del producto.
-      if (costoFinal != null && inventarioRepo.ultimaEntradaConCosto(mov.producto_id)?.id === mov.id) {
+      const esUltimaConCosto = inventarioRepo.ultimaEntradaConCosto(mov.producto_id)?.id === mov.id
+      if (costoFinal != null && esUltimaConCosto) {
         productosRepo.actualizarPrecioCompra(mov.producto_id, costoFinal, conIvaFinal)
       }
+      const costo = productosRepo.buscarPorId(mov.producto_id).precio_compra_usd
       // Los márgenes se aplican con el costo vigente del producto (ya
       // corregido); también rematerializa los precios de todos los tipos.
       if (margenes !== undefined) {
-        const costo = productosRepo.buscarPorId(mov.producto_id).precio_compra_usd
         aplicarMargenesDeProducto(mov.producto_id, costo, margenes)
+      } else if (esUltimaConCosto) {
+        // Sin tabla de márgenes en el payload: rematerializa igual con los
+        // márgenes guardados — corregir el costo no puede dejar precios viejos.
+        rematerializarPrecios(mov.producto_id, costo)
       }
     }
     return saldo
