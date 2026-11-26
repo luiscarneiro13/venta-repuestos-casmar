@@ -163,7 +163,7 @@
         </div>
         <hr />
         <div v-for="item in modalVer.venta.items" :key="item.id" class="line">
-          <span>{{ item.cantidad }} × {{ item.producto_nombre }} ({{ item.tipo_precio_nombre }})</span>
+          <span>{{ item.cantidad }} × {{ item.producto_nombre }}</span>
           <span>
             {{ formatUsd(item.subtotal_usd) }}
             <span class="muted" style="font-size: 10.5px; display: block; text-align: right">

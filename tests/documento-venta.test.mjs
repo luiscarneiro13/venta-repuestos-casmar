@@ -187,3 +187,22 @@ test('página de prueba en carta con el nombre de la impresora', () => {
   assert.ok(html.includes('HP LaserJet'))
   assert.ok(html.includes('size: Letter'))
 })
+
+test('paginación multipágina: 40 ítems generan 3 hojas con encabezado, código sin corchetes y Página X de 3', () => {
+  const { venta, items, negocio } = preparar({ tipoDocumento: 'nota_entrega' })
+  const muchosItems = Array.from({ length: 40 }, (_, i) => ({
+    ...items[0],
+    producto_codigo: `COD-${i + 1}`,
+    producto_nombre: `Repuesto ${i + 1}`
+  }))
+  const html = construirDocumentoVenta({ venta, items: muchosItems, negocio, copia: 'original' })
+
+  assert.equal((html.match(/<section class="hoja">/g) || []).length, 3, '3 hojas')
+  assert.equal((html.match(/<div class="tipo">NOTA DE ENTREGA<\/div>/g) || []).length, 3, 'encabezado repetido en 3 hojas')
+  assert.equal((html.match(/RECIBIDO:/g) || []).length, 3, 'firmas en cada hoja')
+  assert.ok(html.includes('Página 1 de 3'))
+  assert.ok(html.includes('Página 2 de 3'))
+  assert.ok(html.includes('Página 3 de 3'))
+  assert.ok(html.includes('<strong>COD-1</strong>'), 'código sin corchetes')
+  assert.ok(!html.includes('[COD-1]'), 'sin corchetes en el código')
+})

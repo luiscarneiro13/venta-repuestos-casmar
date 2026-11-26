@@ -18,11 +18,15 @@ export const ventaState = reactive({
   productoActivoId: null,
   tipoDocumento: 'factura',
   notaMoneda: 'usd',
-  notaConIva: false
+  notaConIva: false,
+  presupuestoMoneda: 'usd',
+  presupuestoConIva: true
 })
 
 export function setTipoDocumento(tipo) {
-  if (tipo === 'factura' || tipo === 'nota_entrega') ventaState.tipoDocumento = tipo
+  if (tipo === 'factura' || tipo === 'nota_entrega' || tipo === 'presupuesto') {
+    ventaState.tipoDocumento = tipo
+  }
 }
 
 export function setNotaMoneda(moneda) {
@@ -31,6 +35,14 @@ export function setNotaMoneda(moneda) {
 
 export function setNotaConIva(conIva) {
   ventaState.notaConIva = Boolean(conIva)
+}
+
+export function setPresupuestoMoneda(moneda) {
+  if (moneda === 'usd' || moneda === 'bs') ventaState.presupuestoMoneda = moneda
+}
+
+export function setPresupuestoConIva(conIva) {
+  ventaState.presupuestoConIva = Boolean(conIva)
 }
 
 export function agregarProducto(productoId) {

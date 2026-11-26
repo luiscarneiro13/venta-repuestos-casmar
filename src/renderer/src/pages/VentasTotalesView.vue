@@ -63,6 +63,7 @@
         <thead>
           <tr>
             <th>Ticket</th>
+            <th>Documento</th>
             <th>Cliente</th>
             <th>Usuario</th>
             <th>Total USD</th>
@@ -76,6 +77,11 @@
         <tbody>
           <tr v-for="v in ventas" :key="v.id">
             <td class="num">{{ v.numero_ticket }}</td>
+            <td>
+              <span class="tag" :class="v.tipo_documento === 'nota_entrega' ? 'tag-anulada' : 'tag-parcial'">
+                {{ etiquetaDocumento(v) }}
+              </span>
+            </td>
             <td>{{ v.cliente_nombre || 'Sin cliente' }}</td>
             <td>{{ v.usuario_nombre || '—' }}</td>
             <td class="num">{{ formatUsd(v.total_usd) }}</td>
@@ -83,8 +89,10 @@
             <td class="num muted">{{ tasaMostrada(v).toLocaleString('es-VE', { minimumFractionDigits: 2 }) }} Bs</td>
             <td>{{ formatFechaHoraUtc(v.creado_en) }}</td>
             <td><StatusTag :estado="v.estado" /></td>
-            <td>
+            <td style="white-space: nowrap">
               <button class="icon-btn" title="Ver venta" @click="verVenta(v)">👁</button>
+              <button class="icon-btn" title="Reimprimir" @click="reimprimirVenta(v.id)">🖨</button>
+              <button class="icon-btn" title="Descargar PDF" @click="descargarPdfVenta(v.id)">📄</button>
               <button
                 v-if="v.estado !== 'anulada' && puedeAnular"
                 class="icon-btn icon-btn-danger"
@@ -96,7 +104,7 @@
             </td>
           </tr>
           <tr v-if="!cargando && ventas.length === 0">
-            <td colspan="9" class="muted">No hay ventas para los filtros seleccionados.</td>
+            <td colspan="10" class="muted">No hay ventas para los filtros seleccionados.</td>
           </tr>
         </tbody>
       </table>
@@ -124,7 +132,7 @@
         </div>
         <hr />
         <div v-for="item in modalVer.venta.items" :key="item.id" class="line">
-          <span>{{ item.cantidad }} × {{ item.producto_nombre }} ({{ item.tipo_precio_nombre }})</span>
+          <span>{{ item.cantidad }} × {{ item.producto_nombre }}</span>
           <span>
             {{ formatUsd(item.subtotal_usd) }}
             <span class="muted" style="font-size: 10.5px; display: block; text-align: right">
@@ -147,7 +155,23 @@
         <div class="line muted"><span>Total en bolívares</span><span>{{ formatMontoBs(modalVer.venta.total_bs) }}</span></div>
       </div>
       <template #footer>
-        <button class="btn btn-outline" type="button" @click="modalVer.abierto = false">Cerrar</button>
+        <button
+          v-if="modalVer.venta"
+          class="btn btn-outline"
+          type="button"
+          @click="descargarPdfVenta(modalVer.venta.id)"
+        >
+          Descargar PDF
+        </button>
+        <button
+          v-if="modalVer.venta"
+          class="btn btn-outline"
+          type="button"
+          @click="reimprimirVenta(modalVer.venta.id)"
+        >
+          Reimprimir
+        </button>
+        <button class="btn btn-primary" type="button" @click="modalVer.abierto = false">Cerrar</button>
       </template>
     </BaseModal>
 
@@ -328,11 +352,13 @@ async function ejecutarAnulacion() {
 }
 
 const ETIQUETA_ESTADO = { activa: 'Activa', anulada: 'Anulada' }
+const etiquetaDocumento = (v) => (v?.tipo_documento === 'nota_entrega' ? 'Nota de entrega' : 'Factura')
 
 function exportarExcel() {
-  const encabezados = ['Ticket', 'Cliente', 'Usuario', 'Total USD', 'Total Bs', 'Tasa', 'Fecha/hora', 'Estado']
+  const encabezados = ['Ticket', 'Documento', 'Cliente', 'Usuario', 'Total USD', 'Total Bs', 'Tasa', 'Fecha/hora', 'Estado']
   const filas = ventas.value.map((v) => [
     v.numero_ticket,
+    etiquetaDocumento(v),
     v.cliente_nombre || 'Sin cliente',
     v.usuario_nombre || '',
     v.total_usd.toFixed(2),
@@ -343,6 +369,25 @@ function exportarExcel() {
   ])
   const fecha = new Date().toISOString().slice(0, 10)
   exportarCsv(`ventas-totales-${fecha}.csv`, encabezados, filas)
+}
+
+async function reimprimirVenta(ventaId) {
+  error.value = ''
+  try {
+    const res = await window.api.impresora.imprimirVenta(ventaId, 1)
+    if (!res?.ok) error.value = res?.error || 'No se pudo reimprimir la venta.'
+  } catch (e) {
+    error.value = mensajeError(e)
+  }
+}
+
+async function descargarPdfVenta(ventaId) {
+  error.value = ''
+  try {
+    await window.api.impresora.descargarPdfVenta(ventaId)
+  } catch (e) {
+    error.value = mensajeError(e)
+  }
 }
 
 onMounted(cargarVentas)

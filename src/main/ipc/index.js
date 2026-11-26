@@ -12,6 +12,7 @@ import { registerConfiguracionIpc } from './configuracion.ipc.js'
 import { registerCategoriasIpc } from './categorias.ipc.js'
 import { registerAuthIpc } from './auth.ipc.js'
 import { registerAppConfigIpc } from './appConfig.ipc.js'
+import { registerPresupuestosIpc } from './presupuestos.ipc.js'
 
 // Llena el mapa de canales (registro.js). En el servidor, instalarIpc() los
 // conecta a la ventana y el servidor HTTP los ejecuta para los esclavos; en
@@ -33,4 +34,5 @@ export function registrarCanales() {
   registerCategoriasIpc()
   registerAuthIpc()
   registerAppConfigIpc()
+  registerPresupuestosIpc()
 }

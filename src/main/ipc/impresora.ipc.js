@@ -8,6 +8,7 @@ export function registerImpresoraIpc() {
   registrar('impresora:listar', () => impresoraService.listarImpresoras())
   registrar('impresora:probar', () => impresoraService.imprimirPrueba())
   registrar('impresora:imprimirVenta', (_event, ventaId, copias) => impresoraService.imprimirTicketsVenta(ventaId, copias))
+  registrar('impresora:descargarPdfVenta', (_event, ventaId) => impresoraService.descargarPdfVenta(ventaId))
   registrar('impresora:previsualizar', (_event, ventaId) => impresoraService.previsualizarTicketVenta(ventaId))
   registrar('impresora:imprimirReporteCierre', (_event, cajaId, usuarioNombre) =>
     impresoraService.imprimirReporteCierre(cajaId, usuarioNombre)

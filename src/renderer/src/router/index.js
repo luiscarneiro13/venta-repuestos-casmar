@@ -18,6 +18,7 @@ import TiposPrecioView from '../pages/TiposPrecioView.vue'
 import ImpresoraView from '../pages/ImpresoraView.vue'
 import UsuariosView from '../pages/UsuariosView.vue'
 import SistemaView from '../pages/SistemaView.vue'
+import PresupuestoView from '../pages/PresupuestoView.vue'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -60,6 +61,7 @@ const router = createRouter({
       }
     },
     { path: '/tipos-precio', name: 'tipos-precio', component: TiposPrecioView, meta: { permiso: 'catalogo.gestionar' } },
+    { path: '/presupuesto', name: 'presupuesto', component: PresupuestoView },
     { path: '/precios', redirect: '/inventario' },
     { path: '/impresora', name: 'impresora', component: ImpresoraView, meta: { permiso: 'configuracion.gestionar' } },
     { path: '/usuarios', name: 'usuarios', component: UsuariosView, meta: { permiso: 'usuarios.gestionar' } },

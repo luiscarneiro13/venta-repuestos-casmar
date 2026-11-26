@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow } from '../electron-safe.js'
+import { BrowserWindow, dialog } from '../electron-safe.js'
 import { r2 } from '../../shared/venta.calculo.js'
 
 // Impresión de documentos en hoja carta (Letter 216x279mm): facturas, notas
@@ -71,38 +71,49 @@ const esc = (valor) =>
 const CSS = `
   @page { size: Letter; margin: 0 }
   * { box-sizing: border-box }
-  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 16mm 18mm; color: #111; font-size: 12px }
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 16mm 18mm; color: #111; font-size: 11.5px }
+  body.doc-paginado { padding: 0 }
+  .hoja {
+    width: 215.9mm;
+    height: 277mm;
+    padding: 13mm 16mm 11mm 16mm;
+    display: flex;
+    flex-direction: column;
+    page-break-after: always;
+    break-after: page;
+  }
+  .hoja:last-child { page-break-after: auto; break-after: auto }
   .cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px }
-  .logo { max-width: 58mm; max-height: 26mm; object-fit: contain }
-  .doc-box { border: 1.5px solid #222; padding: 10px 16px; text-align: center; min-width: 62mm }
-  .doc-box .tipo { font-weight: 700; font-size: 15px; letter-spacing: .5px }
-  .doc-box .nro { font-weight: 700; font-size: 14px; margin-top: 2px }
-  .doc-box .copia { margin-top: 6px; font-size: 10px; letter-spacing: 1px; border-top: 1px solid #999; padding-top: 4px }
-  .negocio { margin-top: 6px; font-size: 12px; line-height: 1.45 }
-  .negocio .nombre { font-weight: 700; font-size: 14px }
-  .meta { margin-top: 10px; display: flex; gap: 28px; font-size: 12px }
+  .logo { max-width: 54mm; max-height: 22mm; object-fit: contain }
+  .doc-box { border: 1.5px solid #222; padding: 7px 14px; text-align: center; min-width: 58mm }
+  .doc-box .tipo { font-weight: 700; font-size: 14px; letter-spacing: .5px }
+  .doc-box .nro { font-weight: 700; font-size: 13px; margin-top: 2px }
+  .doc-box .copia { margin-top: 4px; font-size: 9.5px; letter-spacing: 1px; border-top: 1px solid #999; padding-top: 3px }
+  .negocio { font-size: 11.5px; line-height: 1.4 }
+  .negocio .nombre { font-weight: 700; font-size: 13.5px }
+  .meta { margin-top: 7px; display: flex; justify-content: space-between; gap: 24px; font-size: 11.5px; padding-bottom: 6px; border-bottom: 1px solid #ccc }
   .meta div span { color: #555 }
-  table.items { width: 100%; border-collapse: collapse; margin-top: 12px }
-  table.items th { border-bottom: 2px solid #222; text-align: left; padding: 5px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .4px }
-  table.items td { border-bottom: 1px solid #ddd; padding: 6px; vertical-align: top }
+  .cuerpo-items { flex: 1; display: flex; flex-direction: column }
+  table.items { width: 100%; border-collapse: collapse; margin-top: 6px }
+  table.items th { border-bottom: 2px solid #222; text-align: left; padding: 4px 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px }
+  table.items td { border-bottom: 1px solid #e0e0e0; padding: 3.5px 6px; vertical-align: top; font-size: 10.5px; line-height: 1.2 }
   td.num, th.num { text-align: right; white-space: nowrap }
-  td.cant { text-align: center; white-space: nowrap }
-  .tipo-precio { color: #555; font-size: 10.5px }
-  .totales { margin-top: 10px; margin-left: auto; width: 78mm }
+  td.cant, th.cant { text-align: center; white-space: nowrap }
+  .tipo-precio { color: #666; font-size: 9.5px; margin-top: 1px }
+  .totales { margin-top: 8px; margin-left: auto; width: 74mm }
   .totales .fila { display: flex; justify-content: space-between; padding: 3px 0 }
-  .totales .total { border-top: 2px solid #222; font-weight: 700; font-size: 14px; padding-top: 6px; margin-top: 4px }
-  .pie { margin-top: 16mm; font-size: 11px; color: #333 }
-  .gracias { text-align: center; margin-top: 14mm; font-size: 13px; font-weight: 600 }
-  .firmas { margin-top: 22mm; display: flex; gap: 30mm }
+  .totales .total { border-top: 2px solid #222; font-weight: 700; font-size: 13.5px; padding-top: 5px; margin-top: 4px }
+  .pie { margin-top: 8px; font-size: 11px; color: #333 }
+  .pie-hoja { margin-top: auto; padding-top: 6mm; border-top: 1px solid #bbb }
+  .gracias { text-align: center; font-size: 12.5px; font-weight: 600 }
+  .firmas { margin-top: 10mm; display: flex; gap: 30mm }
   .firmas div { flex: 1; border-top: 1px solid #333; padding-top: 4px; text-align: center; font-size: 11px }
-  /* Nota de entrega: bloque de recepción fijo abajo a la izquierda. El
-     padding-bottom de la página evita que los ítems choquen con él. */
-  .pagina-nota { padding-bottom: 62mm }
-  .recibo { position: fixed; left: 18mm; bottom: 13mm; font-size: 12px }
-  .recibo .linea { display: flex; align-items: flex-end; margin-top: 10mm }
+  .recibo { font-size: 11.5px }
+  .recibo .linea { display: flex; align-items: flex-end; margin-top: 6.5mm }
   .recibo .linea:first-child { margin-top: 0 }
-  .recibo .rotulo { font-weight: 700; letter-spacing: .5px }
-  .recibo .espacio { width: 60mm; border-bottom: 1px solid #333; height: 14px }
+  .recibo .rotulo { font-weight: 700; letter-spacing: .5px; min-width: 24mm }
+  .recibo .espacio { width: 62mm; border-bottom: 1px solid #333; height: 12px }
+  .paginacion { margin-top: 5mm; text-align: right; font-size: 10.5px; font-weight: 600; color: #444 }
   h2.titulo-reporte { text-align: center; font-size: 16px; margin: 4mm 0 }
   .bloque-venta { margin-top: 10px; border: 1px solid #ccc; border-radius: 4px; padding: 8px 10px; page-break-inside: avoid }
   .bloque-venta .head { font-weight: 700; display: flex; justify-content: space-between }
@@ -139,16 +150,19 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
   // impresos son los guardados en la venta, nunca recalculados.
   const notaEnUsd = esNota && venta.nota_moneda !== 'bs'
   const monto = (usd, bs) => (notaEnUsd ? `$ ${formatearUsd(usd)}` : `${formatearBs(bs)} Bs`)
-  const filasItems = items
-    .map(
-      (item) => `<tr>
+  const renderFila = (item) => `<tr>
         <td class="cant">${esc(item.cantidad)}</td>
-        <td>${esc(item.producto_nombre)}<div class="tipo-precio">${esc(item.tipo_precio_nombre || '')}</div></td>
+        <td>${item.producto_codigo ? `<strong>${esc(item.producto_codigo)}</strong> ` : ''}${esc(item.producto_nombre)}</td>
         <td class="num">${monto(item.precio_unitario_usd, item.precio_unitario_bs)}</td>
         <td class="num">${monto(item.subtotal_usd, item.subtotal_bs)}</td>
       </tr>`
-    )
-    .join('')
+
+  const FILAS_POR_PAGINA_VENTA = 17
+  const grupos = []
+  for (let i = 0; i < items.length; i += FILAS_POR_PAGINA_VENTA) {
+    grupos.push(items.slice(i, i + FILAS_POR_PAGINA_VENTA))
+  }
+  if (grupos.length === 0) grupos.push([])
 
   // Ventas con IVA muestran Subtotal + IVA + TOTAL; las viejas (iva_* NULL)
   // solo TOTAL Bs. La nota solo TOTAL (sin IVA, método ni tasas).
@@ -186,8 +200,7 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
   // USDT solo queda el equivalente cobrado.
   const filaTasas = totalUsdt ? `<div class="pie">${totalUsdt}</div>` : ''
 
-  return pagina(
-    `<div class="cabecera">
+  const cabeceraHtml = `<div class="cabecera">
       ${bloqueNegocio(negocio)}
       <div class="doc-box">
         <div class="tipo">${tituloDoc}</div>
@@ -199,16 +212,34 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
     <div class="meta">
       <div><span>Cliente:</span> <strong>${cliente}</strong>${clienteExtra ? `<br><span>${clienteExtra}</span>` : ''}</div>
       <div><span>Vendido por:</span> ${esc(venta.usuario_nombre || '—')}${esNota ? '' : `<br><span>Método de pago:</span> ${metodoPago}`}</div>
-    </div>
-    <table class="items">
-      <thead><tr><th class="cant" style="width:12mm">Cant.</th><th>Descripción</th><th class="num" style="width:30mm">Precio Unit.</th><th class="num" style="width:30mm">Importe</th></tr></thead>
-      <tbody>${filasItems}</tbody>
-    </table>
-    <div class="totales">${filasTotales}</div>
-    ${filaTasas}
-    ${pie}`,
+    </div>`
+
+  const totalPag = grupos.length
+  const paginasHtml = grupos
+    .map((grupo, idx) => {
+      const numPag = idx + 1
+      const esUltima = numPag === totalPag
+      return `<section class="hoja">
+        ${cabeceraHtml}
+        <div class="cuerpo-items">
+          <table class="items">
+            <thead><tr><th class="cant" style="width:12mm">Cant.</th><th>Descripción</th><th class="num" style="width:30mm">Precio Unit.</th><th class="num" style="width:30mm">Importe</th></tr></thead>
+            <tbody>${grupo.map(renderFila).join('')}</tbody>
+          </table>
+          ${esUltima ? `<div class="totales">${filasTotales}</div>${filaTasas}` : ''}
+        </div>
+        <footer class="pie-hoja">
+          ${pie}
+          <div class="paginacion">Página ${numPag} de ${totalPag}</div>
+        </footer>
+      </section>`
+    })
+    .join('')
+
+  return pagina(
+    paginasHtml,
     `${tituloDoc} ${venta.numero_ticket}`,
-    esNota ? 'pagina-nota' : ''
+    esNota ? 'pagina-nota doc-paginado' : 'doc-paginado'
   )
 }
 
@@ -228,7 +259,7 @@ export function construirDocumentoReporteZ({ ventas, usuarioNombre, tasaBcv, tas
         .map(
           (item) => `<tr>
             <td class="cant">${esc(item.cantidad)}</td>
-            <td>${esc(item.producto_nombre)}<div class="tipo-precio">${esc(item.tipo_precio_nombre || '')}</div></td>
+            <td>${item.producto_codigo ? `<strong>[${esc(item.producto_codigo)}]</strong> ` : ''}${esc(item.producto_nombre)}<div class="tipo-precio">${esc(item.tipo_precio_nombre || '')}</div></td>
             <td class="num">$ ${formatearUsd(item.subtotal_usd)}</td>
             <td class="num">${formatearBs(item.subtotal_bs)} Bs</td>
           </tr>`
@@ -339,7 +370,7 @@ export async function enviarDocumentoAImpresora({ html, nombreImpresora, documen
           printBackground: true,
           deviceName: nombreImpresora,
           pageSize: 'Letter',
-          margins: { marginType: 'default' },
+          margins: { marginType: 'none' },
           jobName: documento
         },
         (exito, motivo) => resolve({ ok: exito, error: motivo || 'La impresora rechazó el trabajo' })
@@ -350,6 +381,36 @@ export async function enviarDocumentoAImpresora({ html, nombreImpresora, documen
       : { ok: false, error: `No se pudo imprimir "${documento}": ${resultado.error}` }
   } catch (error) {
     return { ok: false, error: error.message || 'No se pudo imprimir el documento' }
+  } finally {
+    ventana?.destroy()
+  }
+}
+
+export async function descargarPdfDocumentoVenta(datos) {
+  if (!documentosDisponibles() || !dialog?.showSaveDialog) {
+    throw new Error(SIN_ELECTRON)
+  }
+  const nro = datos?.venta?.numero_ticket || 'venta'
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: 'Guardar documento en PDF',
+    defaultPath: `${nro}.pdf`,
+    filters: [{ name: 'Archivo PDF', extensions: ['pdf'] }]
+  })
+  if (canceled || !filePath) return { guardado: false }
+
+  const html = construirDocumentoVenta({ ...datos, copia: 'original' })
+  let ventana = null
+  try {
+    ventana = new BrowserWindow({ show: false, webPreferences: { offscreen: true } })
+    await ventana.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+    const buffer = await ventana.webContents.printToPDF({
+      pageSize: 'Letter',
+      printBackground: true,
+      preferCSSPageSize: true,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 }
+    })
+    writeFileSync(filePath, buffer)
+    return { guardado: true, filePath }
   } finally {
     ventana?.destroy()
   }

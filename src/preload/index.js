@@ -79,12 +79,21 @@ const api = {
     detalle: (id) => ipcRenderer.invoke('ventas:detalle', id),
     anular: (id, motivo, usuarioId) => ipcRenderer.invoke('ventas:anular', id, motivo, usuarioId)
   },
+  presupuestos: {
+    listar: (filtros) => ipcRenderer.invoke('presupuestos:listar', filtros),
+    buscarPorId: (id) => ipcRenderer.invoke('presupuestos:buscarPorId', id),
+    crear: (datos) => ipcRenderer.invoke('presupuestos:crear', datos),
+    actualizarEstatus: (id, estatus) => ipcRenderer.invoke('presupuestos:actualizarEstatus', id, estatus),
+    imprimir: (id) => ipcRenderer.invoke('presupuestos:imprimir', id),
+    descargarPdf: (id) => ipcRenderer.invoke('presupuestos:descargarPdf', id)
+  },
   impresora: {
     configuracion: () => ipcRenderer.invoke('impresora:configuracion'),
     guardar: (datos) => ipcRenderer.invoke('impresora:guardar', datos),
     listar: () => ipcRenderer.invoke('impresora:listar'),
     probar: () => ipcRenderer.invoke('impresora:probar'),
     imprimirVenta: (ventaId, copias) => ipcRenderer.invoke('impresora:imprimirVenta', ventaId, copias),
+    descargarPdfVenta: (ventaId) => ipcRenderer.invoke('impresora:descargarPdfVenta', ventaId),
     previsualizar: (ventaId) => ipcRenderer.invoke('impresora:previsualizar', ventaId),
     imprimirReporteCierre: (cajaId, usuarioNombre) =>
       ipcRenderer.invoke('impresora:imprimirReporteCierre', cajaId, usuarioNombre),

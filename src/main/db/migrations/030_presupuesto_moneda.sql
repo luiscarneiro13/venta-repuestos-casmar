@@ -1,0 +1,1 @@
+ALTER TABLE presupuestos ADD COLUMN moneda TEXT NOT NULL DEFAULT 'usd';

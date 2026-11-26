@@ -77,6 +77,9 @@
             <button type="button" :class="{ active: tipoDocumento === 'nota_entrega' }" @click="setTipoDocumento('nota_entrega')">
               Nota de entrega
             </button>
+            <button type="button" :class="{ active: tipoDocumento === 'presupuesto' }" @click="setTipoDocumento('presupuesto')">
+              Presupuesto
+            </button>
           </div>
 
           <div v-if="esNota" class="nota-opciones">
@@ -108,6 +111,35 @@
             </fieldset>
           </div>
 
+          <div v-if="tipoDocumento === 'presupuesto'" class="nota-opciones">
+            <fieldset class="nota-grupo">
+              <legend>Moneda del presupuesto</legend>
+              <div class="nota-radios">
+                <label class="nota-radio" :class="{ activa: presupuestoMoneda === 'usd' }">
+                  <input type="radio" name="presupuesto-moneda" value="usd" :checked="presupuestoMoneda === 'usd'" @change="setPresupuestoMoneda('usd')" />
+                  <span>Dólares <small>($)</small></span>
+                </label>
+                <label class="nota-radio" :class="{ activa: presupuestoMoneda === 'bs' }">
+                  <input type="radio" name="presupuesto-moneda" value="bs" :checked="presupuestoMoneda === 'bs'" @change="setPresupuestoMoneda('bs')" />
+                  <span>Bolívares <small>(Bs)</small></span>
+                </label>
+              </div>
+            </fieldset>
+            <fieldset class="nota-grupo">
+              <legend>IVA en el presupuesto</legend>
+              <div class="nota-radios">
+                <label class="nota-radio" :class="{ activa: presupuestoConIva }">
+                  <input type="radio" name="presupuesto-iva" :value="true" :checked="presupuestoConIva" @change="setPresupuestoConIva(true)" />
+                  <span>Con IVA <small>({{ ivaConfigurado }}%)</small></span>
+                </label>
+                <label class="nota-radio" :class="{ activa: !presupuestoConIva }">
+                  <input type="radio" name="presupuesto-iva" :value="false" :checked="!presupuestoConIva" @change="setPresupuestoConIva(false)" />
+                  <span>Sin IVA <small>(0%)</small></span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+
           <p v-if="hayExcesoStock" class="warning-box">
             Hay productos con más unidades que el stock disponible. Ajusta las cantidades para continuar.
           </p>
@@ -120,7 +152,7 @@
             class="btn btn-primary finalizar-btn"
             @click="finalizarVenta"
           >
-            Finalizar venta
+            {{ tipoDocumento === 'presupuesto' ? 'Crear presupuesto' : 'Finalizar venta' }}
           </button>
         </div>
       </div>
@@ -194,12 +226,21 @@
 
     <BaseModal
       v-if="modalTicket.abierto"
-      :title="modalTicket.tipoDocumento === 'nota_entrega' ? 'Vista previa de la nota de entrega' : 'Vista previa del ticket'"
+      :title="
+        modalTicket.tipoDocumento === 'presupuesto'
+          ? 'Presupuesto emitido'
+          : modalTicket.tipoDocumento === 'nota_entrega'
+            ? 'Vista previa de la nota de entrega'
+            : 'Vista previa del ticket'
+      "
       :cerrable="false"
     >
       <div class="ticket">
         <img :src="logoUrl" class="ticket-logo" alt="" />
-        <template v-if="modalTicket.tipoDocumento === 'nota_entrega'">
+        <template v-if="modalTicket.tipoDocumento === 'presupuesto'">
+          <div class="center" style="font-weight: 700">PRESUPUESTO</div>
+        </template>
+        <template v-else-if="modalTicket.tipoDocumento === 'nota_entrega'">
           <div class="center" style="font-weight: 700">NOTA DE ENTREGA</div>
           <div v-if="modalTicket.numeroTicket" class="center">Nro. {{ modalTicket.numeroTicket }}</div>
         </template>
@@ -214,7 +255,7 @@
           <span>
             {{ item.cantidad }} × {{ item.nombre }}
             <span class="muted" style="font-size: 10.5px; display: block">
-              {{ item.tipoPrecioNombre }} - {{ montoPreview(item.unitarioUsd, item.unitarioBs) }} c/u
+              {{ montoPreview(item.unitarioUsd, item.unitarioBs) }} c/u
             </span>
           </span>
           <span>{{ montoPreview(item.subtotalUsd, item.subtotalBs) }}</span>
@@ -230,10 +271,10 @@
         </template>
         <template v-else>
           <template v-if="modalTicket.ivaPorcentaje > 0">
-            <div class="line"><span>Subtotal Bs</span><span>{{ formatMontoBs(modalTicket.subtotalBs) }}</span></div>
-            <div class="line"><span>IVA {{ modalTicket.ivaPorcentaje }}%</span><span>{{ formatMontoBs(modalTicket.ivaBs) }}</span></div>
+            <div class="line"><span>Subtotal</span><span>{{ montoPreview(modalTicket.subtotalUsd, modalTicket.subtotalBs) }}</span></div>
+            <div class="line"><span>IVA {{ modalTicket.ivaPorcentaje }}%</span><span>{{ montoPreview(modalTicket.ivaUsd, modalTicket.ivaBs) }}</span></div>
           </template>
-          <div class="line" style="font-weight: 600"><span>TOTAL Bs</span><span>{{ formatMontoBs(modalTicket.totalBs) }}</span></div>
+          <div class="line" style="font-weight: 600"><span>TOTAL</span><span>{{ montoPreview(modalTicket.totalUsd, modalTicket.totalBs) }}</span></div>
         </template>
       </div>
       <div class="copias-fila">
@@ -251,6 +292,15 @@
       <template #footer>
         <button class="btn btn-outline" type="button" :disabled="modalTicket.imprimiendo" @click="corregir">
           Corregir
+        </button>
+        <button
+          v-if="modalTicket.tipoDocumento === 'presupuesto'"
+          class="btn btn-outline"
+          type="button"
+          :disabled="modalTicket.imprimiendo"
+          @click="descargarPdfPresupuesto"
+        >
+          Descargar PDF
         </button>
         <button class="btn btn-primary" type="button" :disabled="modalTicket.imprimiendo" @click="imprimirYCerrar">
           {{ modalTicket.imprimiendo ? 'Imprimiendo…' : 'Imprimir' }}
@@ -317,7 +367,9 @@ import {
   limpiarTicket,
   setTipoDocumento,
   setNotaMoneda,
-  setNotaConIva
+  setNotaConIva,
+  setPresupuestoMoneda,
+  setPresupuestoConIva
 } from '../store/venta'
 
 const productos = ref([])
@@ -334,7 +386,7 @@ const buscadorRef = ref(null)
 // El ticket en curso (carrito, cliente, tipo de documento y producto
 // seleccionado) vive en un store de módulo (ventaState) para que no se
 // pierda al navegar a otra pantalla y volver a "Nueva venta".
-const { clienteSeleccionadoId, productoActivoId, tipoDocumento, notaMoneda, notaConIva } = toRefs(ventaState)
+const { clienteSeleccionadoId, productoActivoId, tipoDocumento, notaMoneda, notaConIva, presupuestoMoneda, presupuestoConIva } = toRefs(ventaState)
 const esNota = computed(() => tipoDocumento.value === 'nota_entrega')
 // Nota "sin IVA": cards, buscador y carrito muestran la base sin impuesto.
 const mostrarSinIva = computed(() => esNota.value && !notaConIva.value)
@@ -542,8 +594,11 @@ const errorVenta = ref('')
 
 // Monto de la vista previa: la factura siempre en Bs; la nota en la moneda
 // elegida ($ o Bs).
-const montoPreview = (usd, bs) =>
-  modalTicket.tipoDocumento === 'nota_entrega' && modalTicket.notaMoneda === 'usd' ? formatUsd(usd) : formatMontoBs(bs)
+const montoPreview = (usd, bs) => {
+  if (modalTicket.tipoDocumento === 'nota_entrega' && modalTicket.notaMoneda === 'usd') return formatUsd(usd)
+  if (modalTicket.tipoDocumento === 'presupuesto' && modalTicket.presupuestoMoneda === 'usd') return formatUsd(usd)
+  return formatMontoBs(bs)
+}
 
 // Modal de error de impresión: se abre encima de la vista previa con el
 // motivo del fallo, para que al cerrarlo se pueda reintentar o corregir.
@@ -569,7 +624,7 @@ async function finalizarVenta() {
   faltan.cliente = !clienteSeleccionadoId.value
   faltan.producto = carrito.length === 0 || haySinPrecio.value
   if (faltan.cliente || faltan.producto) return
-  if (hayExcesoStock.value) {
+  if (tipoDocumento.value !== 'presupuesto' && hayExcesoStock.value) {
     errorVenta.value = 'Hay productos con más unidades que el stock disponible.'
     return
   }
@@ -583,16 +638,18 @@ async function finalizarVenta() {
     errorVenta.value = mensajeError(e)
     return
   }
-  if (haySinPrecio.value || hayExcesoStock.value) {
+  if (haySinPrecio.value || (tipoDocumento.value !== 'presupuesto' && hayExcesoStock.value)) {
     errorVenta.value = 'Los precios o el stock cambiaron: revisa el ticket antes de finalizar.'
     return
   }
   modalTicket.numeroTicket = ''
   modalTicket.ventaId = null
+  modalTicket.presupuestoId = null
   modalTicket.imprimiendo = false
   modalTicket.tipoDocumento = tipoDocumento.value
   modalTicket.notaMoneda = notaMoneda.value
   modalTicket.notaConIva = notaConIva.value
+  modalTicket.presupuestoMoneda = presupuestoMoneda.value
   modalTicket.items = carritoDetallado.value.map((item) => ({
     precioId: item.precioId,
     cantidad: item.cantidad,
@@ -607,9 +664,11 @@ async function finalizarVenta() {
   }))
   const t = totales.value
   modalTicket.subtotalBs = t.subtotal.bs
+  modalTicket.subtotalUsd = t.subtotal.usd
   modalTicket.subtotalUsdt = t.subtotal.usdt
   modalTicket.ivaPorcentaje = ivaPorcentaje.value
   modalTicket.ivaBs = t.iva.bs
+  modalTicket.ivaUsd = t.iva.usd
   modalTicket.ivaUsdt = t.iva.usdt
   modalTicket.totalBs = t.total.bs
   modalTicket.totalUsd = t.total.usd
@@ -625,9 +684,59 @@ function corregir() {
   modalTicket.abierto = false
 }
 
+async function guardarPresupuestoDesdeTicket() {
+  if (modalTicket.presupuestoId) return { id: modalTicket.presupuestoId }
+  const cli = clienteActual.value || {}
+  const tasa = await window.api.tasas.obtenerUltima().catch(() => null)
+  const tasaBcv = Number(tasa?.valor_bcv ?? tasa?.valor ?? 0)
+  const p = await window.api.presupuestos.crear({
+    cliente_id: clienteSeleccionadoId.value || null,
+    cliente_nombre: cli.nombre || modalTicket.clienteNombre || 'Cliente',
+    cliente_documento: cli.numero_documento || null,
+    cliente_direccion: cli.direccion || null,
+    cliente_telefono: cli.telefono || null,
+    tipo_compra: 'contado',
+    moneda: presupuestoMoneda.value,
+    tasa_bcv: tasaBcv,
+    iva_porcentaje: presupuestoConIva.value ? ivaConfigurado.value : 0,
+    items: carritoDetallado.value.map((item) => ({
+      producto_id: item.productoId,
+      cantidad: item.cantidad,
+      unidad: item.producto.unidad_medida || 'UND',
+      descripcion: item.producto.nombre,
+      marca: item.producto.marca || '',
+      precio_unitario_usd: item.linea.unitario.usd
+    }))
+  })
+  modalTicket.presupuestoId = p.id
+  return p
+}
+
+async function descargarPdfPresupuesto() {
+  modalTicket.imprimiendo = true
+  try {
+    const p = await guardarPresupuestoDesdeTicket()
+    modalTicket.abierto = false
+    limpiarTicket()
+    await window.api.presupuestos.descargarPdf(p.id)
+  } catch (e) {
+    modalTicket.abierto = false
+    mostrarErrorImpresion(mensajeError(e) || 'No se pudo descargar el PDF')
+  } finally {
+    modalTicket.imprimiendo = false
+  }
+}
+
 async function imprimirYCerrar() {
   modalTicket.imprimiendo = true
   try {
+    if (modalTicket.tipoDocumento === 'presupuesto') {
+      const p = await guardarPresupuestoDesdeTicket()
+      modalTicket.abierto = false
+      limpiarTicket()
+      await window.api.presupuestos.imprimir(p.id)
+      return
+    }
     // La venta se registra recién acá: el backend congela precio unitario,
     // subtotales, método de pago y las tasas vigentes (BCV/Binance) junto
     // con el cliente y los nombres de producto/tipo de precio. El renderer

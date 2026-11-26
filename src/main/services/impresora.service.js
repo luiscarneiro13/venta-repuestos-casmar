@@ -11,7 +11,8 @@ import {
 } from './impresora.acciones.js'
 import {
   documentosDisponibles,
-  listarImpresorasDocumento
+  listarImpresorasDocumento,
+  descargarPdfDocumentoVenta
 } from '../printer/documento.printer.js'
 
 // Unidades vendidas en el conjunto de ventas (suma de cantidades de sus items).
@@ -99,6 +100,12 @@ export async function imprimirTicketsVenta(ventaId, copias = 2) {
   const datos = datosTicketVenta(ventaId)
   if (!datos) return { ok: false, error: 'La venta no existe' }
   return imprimirDocumentosVentaLocal(datos, obtenerConfiguracion(), copias)
+}
+
+export async function descargarPdfVenta(ventaId) {
+  const datos = datosTicketVenta(ventaId)
+  if (!datos) throw new Error('La venta no existe')
+  return descargarPdfDocumentoVenta(datos)
 }
 
 // Vista previa del documento como HTML (copia ORIGINAL), para poder revisar
