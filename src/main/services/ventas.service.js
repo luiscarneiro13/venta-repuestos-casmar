@@ -15,6 +15,14 @@ export function listarVentas() {
   return ventasRepo.listar()
 }
 
+export function obtenerSiguienteCorrelativo(tipoDocumento = 'factura') {
+  const tipo = tipoDocumento == null ? 'factura' : String(tipoDocumento)
+  if (!TIPOS_DOCUMENTO.includes(tipo)) {
+    throw new Error("El tipo de documento debe ser 'factura' o 'nota_entrega'")
+  }
+  return ventasRepo.siguienteCorrelativo(tipo)
+}
+
 export function listarVentasDeHoy() {
   return ventasRepo.listarDeHoy()
 }

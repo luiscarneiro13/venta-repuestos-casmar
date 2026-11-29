@@ -5,6 +5,10 @@ const ESTATUS_VALIDOS = new Set(['pendiente', 'aprobado', 'rechazado'])
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 
 export const presupuestosService = {
+  siguienteCodigo() {
+    return presupuestosRepo.siguienteCodigo()
+  },
+
   listar(filtros = {}) {
     return presupuestosRepo.listar(filtros)
   },

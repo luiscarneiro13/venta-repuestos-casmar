@@ -20,7 +20,7 @@ const GRUPOS = {
   usuarios: ['usuarios:crear', 'usuarios:actualizar', 'usuarios:eliminar'],
   tasas: ['tasas:registrar'],
   caja: ['caja:abrirDelDia', 'caja:cerrar'],
-  config: ['configuracion:guardarIva'],
+  config: ['configuracion:guardarIva', 'configuracion:guardarCorrelativos'],
   // 'todo' avisa que cambió TODO (reinicio de BD): cualquier vista recarga.
   todo: ['sistema:reiniciarBaseDatos']
 }

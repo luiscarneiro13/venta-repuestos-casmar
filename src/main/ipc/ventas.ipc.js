@@ -13,4 +13,7 @@ export function registerVentasIpc() {
   registrar('ventas:crear', conPermiso('ventas.crear', (_event, venta) => ventasService.crearVenta(venta)))
   registrar('ventas:detalle', (_event, id) => ventasService.obtenerVentaConDetalle(id))
   registrar('ventas:anular', conPermiso('ventas.anular', (_event, id, motivo, usuarioId) => ventasService.anularVenta(id, motivo, usuarioId)))
+  registrar('ventas:siguienteCorrelativo', (_event, tipoDocumento) =>
+    ventasService.obtenerSiguienteCorrelativo(tipoDocumento)
+  )
 }

@@ -17,13 +17,67 @@ const SELECT_VENTA = `
   LEFT JOIN usuarios ua ON ua.id = v.anulado_por_usuario_id
 `
 
-// Correlativo independiente por tipo de documento: facturas T-0001…,
+// Correlativo independiente por tipo de documento: facturas 0001…,
 // notas de entrega NE-0001….
-const PREFIJO_DOCUMENTO = { factura: 'T-', nota_entrega: 'NE-' }
+const PREFIJO_DOCUMENTO = { factura: '', nota_entrega: 'NE-' }
+const CLAVE_CORRELATIVO = {
+  factura: 'correlativo_factura_siguiente',
+  nota_entrega: 'correlativo_nota_entrega_siguiente'
+}
 
-function siguienteNumeroTicket(db, tipoDocumento = 'factura') {
-  const { total } = db.prepare('SELECT COUNT(*) AS total FROM ventas WHERE tipo_documento = ?').get(tipoDocumento)
-  return PREFIJO_DOCUMENTO[tipoDocumento] + String(total + 1).padStart(4, '0')
+function resolverSiguienteNumero(db, tipoDocumento = 'factura') {
+  const prefijo = PREFIJO_DOCUMENTO[tipoDocumento] ?? ''
+  const clave = CLAVE_CORRELATIVO[tipoDocumento]
+
+  let n = null
+  if (clave) {
+    const fila = db.prepare('SELECT valor FROM configuracion WHERE clave = ?').get(clave)
+    if (fila && fila.valor !== null && String(fila.valor).trim() !== '') {
+      const parsed = Number(fila.valor)
+      if (Number.isInteger(parsed) && parsed >= 1) {
+        n = parsed
+      }
+    }
+  }
+
+  if (n === null) {
+    const { total } = db
+      .prepare('SELECT COUNT(*) AS total FROM ventas WHERE tipo_documento = ?')
+      .get(tipoDocumento)
+    const filas = db
+      .prepare('SELECT numero_ticket FROM ventas WHERE tipo_documento = ?')
+      .all(tipoDocumento)
+    let maxNum = 0
+    for (const { numero_ticket } of filas) {
+      if (typeof numero_ticket !== 'string') continue
+      if (prefijo && !numero_ticket.startsWith(prefijo)) continue
+      const sinPrefijo = prefijo ? numero_ticket.slice(prefijo.length) : numero_ticket
+      if (/^\d+$/.test(sinPrefijo)) {
+        const val = Number(sinPrefijo)
+        if (val > maxNum) maxNum = val
+      }
+    }
+    n = Math.max(maxNum, total) + 1
+  }
+
+  const existeStmt = db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?')
+  while (existeStmt.get(prefijo + String(n).padStart(4, '0'))) {
+    n++
+  }
+
+  return { numero: n, formato: prefijo + String(n).padStart(4, '0') }
+}
+
+export function siguienteCorrelativo(tipoDocumento = 'factura') {
+  return resolverSiguienteNumero(getDb(), tipoDocumento).formato
+}
+
+export function siguienteCorrelativoNumero(tipoDocumento = 'factura') {
+  return resolverSiguienteNumero(getDb(), tipoDocumento).numero
+}
+
+export function existeNumeroTicket(numeroTicket) {
+  return Boolean(getDb().prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(numeroTicket))
 }
 
 export function listar() {
@@ -177,7 +231,7 @@ export function crear({ clienteId, usuarioId, tasaBcv, tasaUsdt, metodoPago, tip
   const db = getDb()
 
   const crearEnTransaccion = db.transaction(() => {
-    const numeroTicket = siguienteNumeroTicket(db, tipoDocumento)
+    const { numero, formato: numeroTicket } = resolverSiguienteNumero(db, tipoDocumento)
     const info = db
       .prepare(
         `INSERT INTO ventas
@@ -211,6 +265,14 @@ export function crear({ clienteId, usuarioId, tasaBcv, tasaUsdt, metodoPago, tip
         item.productoNombre,
         item.tipoPrecioNombre
       )
+    }
+
+    const clave = CLAVE_CORRELATIVO[tipoDocumento]
+    if (clave) {
+      db.prepare(
+        `INSERT INTO configuracion (clave, valor) VALUES (?, ?)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = datetime('now', 'localtime')`
+      ).run(clave, String(numero + 1))
     }
 
     return ventaId

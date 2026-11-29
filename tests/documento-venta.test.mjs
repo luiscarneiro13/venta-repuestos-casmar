@@ -2,7 +2,7 @@
 // construirDocumentoVenta) debe imprimir EXACTAMENTE los montos guardados en
 // la venta — los mismos que ve la pantalla — y respetar las reglas del
 // documento impreso:
-//   - Factura: título FACTURA + T-XXXX, líneas SIN IVA, Subtotal/IVA/TOTAL en Bs.
+//   - Factura: título FACTURA + XXXX (sin prefijo T-), líneas SIN IVA, Subtotal/IVA/TOTAL en Bs.
 //   - Nota de entrega: título NOTA DE ENTREGA + NE-XXXX, solo TOTAL (sin IVA).
 //   - ORIGINAL: "Gracias por su compra". COPIA: líneas de firma.
 //   - El encabezado lleva los datos del negocio configurados.
@@ -71,7 +71,9 @@ test('factura en carta: encabezado del negocio, montos guardados y ORIGINAL', ()
 
   assert.ok(html.includes('size: Letter'), 'la página es hoja carta')
   assert.ok(html.includes('FACTURA'), 'es una factura')
-  assert.ok(html.includes(venta.numero_ticket), 'lleva el número de ticket')
+  assert.equal(venta.numero_ticket, '0001', 'correlativo de factura sin prefijo T-')
+  assert.ok(html.includes(`<div class="nro">${venta.numero_ticket}</div>`), 'factura muestra solo el correlativo sin "Nro."')
+  assert.ok(!html.includes(`Nro. ${venta.numero_ticket}`), 'factura no debe llevar "Nro."')
   assert.ok(html.includes('ORIGINAL'), 'rotulada como ORIGINAL')
   assert.ok(html.includes('Gracias por su compra'), 'la original despide al cliente')
 
@@ -188,16 +190,26 @@ test('página de prueba en carta con el nombre de la impresora', () => {
   assert.ok(html.includes('size: Letter'))
 })
 
-test('paginación multipágina: 40 ítems generan 3 hojas con encabezado, código sin corchetes y Página X de 3', () => {
+test('paginación multipágina nota de entrega: 25 ítems por hoja, encabezados centrados y 60 ítems en 3 hojas', () => {
   const { venta, items, negocio } = preparar({ tipoDocumento: 'nota_entrega' })
-  const muchosItems = Array.from({ length: 40 }, (_, i) => ({
+  const veinticinco = Array.from({ length: 25 }, (_, i) => ({
     ...items[0],
     producto_codigo: `COD-${i + 1}`,
     producto_nombre: `Repuesto ${i + 1}`
   }))
-  const html = construirDocumentoVenta({ venta, items: muchosItems, negocio, copia: 'original' })
+  const htmlUnaHoja = construirDocumentoVenta({ venta, items: veinticinco, negocio, copia: 'original' })
+  assert.equal((htmlUnaHoja.match(/<section class="hoja">/g) || []).length, 1, '25 ítems entran en 1 hoja')
+  assert.ok(htmlUnaHoja.includes('Página 1 de 1'))
+  assert.ok(htmlUnaHoja.includes('table.items th.num { text-align: center'), 'encabezados Precio Unit. e Importe centrados')
 
-  assert.equal((html.match(/<section class="hoja">/g) || []).length, 3, '3 hojas')
+  const sesenta = Array.from({ length: 60 }, (_, i) => ({
+    ...items[0],
+    producto_codigo: `COD-${i + 1}`,
+    producto_nombre: `Repuesto ${i + 1}`
+  }))
+  const html = construirDocumentoVenta({ venta, items: sesenta, negocio, copia: 'original' })
+
+  assert.equal((html.match(/<section class="hoja">/g) || []).length, 3, '60 ítems en 3 hojas (25 + 25 + 10)')
   assert.equal((html.match(/<div class="tipo">NOTA DE ENTREGA<\/div>/g) || []).length, 3, 'encabezado repetido en 3 hojas')
   assert.equal((html.match(/RECIBIDO:/g) || []).length, 3, 'firmas en cada hoja')
   assert.ok(html.includes('Página 1 de 3'))

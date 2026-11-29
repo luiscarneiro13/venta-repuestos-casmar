@@ -104,4 +104,6 @@ export function limpiarTicket() {
   ventaState.tipoDocumento = 'factura'
   ventaState.notaMoneda = 'usd'
   ventaState.notaConIva = false
+  ventaState.presupuestoMoneda = 'usd'
+  ventaState.presupuestoConIva = true
 }

@@ -19,7 +19,7 @@
           </div>
           <div class="login-field" :class="{ 'campo-falta': faltaProducto }">
             <label class="field-label">Producto</label>
-            <ProductoCombobox ref="buscadorRef" :productos="productos" :iva-porcentaje="ivaConfigurado" :sin-iva="mostrarSinIva" limpiar-al-seleccionar @seleccionar="agregarProducto" />
+            <ProductoCombobox ref="buscadorRef" :productos="productos" :iva-porcentaje="ivaConfigurado" :sin-iva="mostrarSinIva" bloquear-sin-stock limpiar-al-seleccionar @seleccionar="agregarSiDisponible" />
           </div>
 
           <div class="cart-title">
@@ -44,6 +44,7 @@
               v-for="item in carritoDetallado"
               :key="item.productoId"
               :item="item"
+              :moneda="monedaPrincipal"
               :selected="productoActivoId === item.productoId"
               @select="productoActivoId = item.productoId"
               @set-cantidad="(v) => setCantidad(item.productoId, v)"
@@ -55,17 +56,29 @@
           <div class="cart-totals">
             <div class="row">
               <span>{{ ivaPorcentaje > 0 ? 'Subtotal sin IVA' : 'Subtotal' }}</span>
-              <span class="num">{{ formatMontoBs(totales.subtotal.bs) }}</span>
+              <span class="num">
+                {{ monedaPrincipal === 'usd' ? (totales.subtotal.usd == null ? '—' : formatUsd(totales.subtotal.usd)) : formatMontoBs(totales.subtotal.bs) }}
+              </span>
             </div>
             <div v-if="ivaPorcentaje > 0" class="row">
               <span>IVA {{ ivaPorcentaje }}%</span>
-              <span class="num">{{ formatMontoBs(totales.iva.bs) }}</span>
+              <span class="num">
+                {{ monedaPrincipal === 'usd' ? (totales.iva.usd == null ? '—' : formatUsd(totales.iva.usd)) : formatMontoBs(totales.iva.bs) }}
+              </span>
             </div>
             <div class="row total">
-              <span>Pago en bolívares{{ ivaPorcentaje > 0 ? ' (IVA incluido)' : esNota && !notaConIva ? ' (sin IVA)' : '' }}</span>
+              <span>
+                {{ monedaPrincipal === 'usd' ? 'Total en dólares' : esPresupuesto ? 'Total en bolívares' : 'Pago en bolívares' }}{{ ivaPorcentaje > 0 ? ' (IVA incluido)' : mostrarSinIva ? ' (sin IVA)' : '' }}
+              </span>
               <span class="num">
-                {{ formatMontoBs(totales.total.bs) }}
-                <small class="total-usd">{{ totales.total.usd == null ? '—' : formatUsd(totales.total.usd) }}</small>
+                <template v-if="monedaPrincipal === 'usd'">
+                  {{ totales.total.usd == null ? '—' : formatUsd(totales.total.usd) }}
+                  <small class="total-usd">{{ formatMontoBs(totales.total.bs) }}</small>
+                </template>
+                <template v-else>
+                  {{ formatMontoBs(totales.total.bs) }}
+                  <small class="total-usd">{{ totales.total.usd == null ? '—' : formatUsd(totales.total.usd) }}</small>
+                </template>
               </span>
             </div>
           </div>
@@ -140,7 +153,7 @@
             </fieldset>
           </div>
 
-          <p v-if="hayExcesoStock" class="warning-box">
+          <p v-if="tipoDocumento !== 'presupuesto' && hayExcesoStock" class="warning-box">
             Hay productos con más unidades que el stock disponible. Ajusta las cantidades para continuar.
           </p>
           <p v-if="haySinPrecio" class="warning-box">Asigna un precio a cada producto antes de finalizar.</p>
@@ -228,10 +241,10 @@
       v-if="modalTicket.abierto"
       :title="
         modalTicket.tipoDocumento === 'presupuesto'
-          ? 'Presupuesto emitido'
+          ? 'Vista previa del presupuesto'
           : modalTicket.tipoDocumento === 'nota_entrega'
             ? 'Vista previa de la nota de entrega'
-            : 'Vista previa del ticket'
+            : 'Vista previa de la factura'
       "
       :cerrable="false"
     >
@@ -239,12 +252,16 @@
         <img :src="logoUrl" class="ticket-logo" alt="" />
         <template v-if="modalTicket.tipoDocumento === 'presupuesto'">
           <div class="center" style="font-weight: 700">PRESUPUESTO</div>
+          <div v-if="modalTicket.numeroTicket" class="center">Nro. {{ modalTicket.numeroTicket }}</div>
         </template>
         <template v-else-if="modalTicket.tipoDocumento === 'nota_entrega'">
           <div class="center" style="font-weight: 700">NOTA DE ENTREGA</div>
           <div v-if="modalTicket.numeroTicket" class="center">Nro. {{ modalTicket.numeroTicket }}</div>
         </template>
-        <div v-else-if="modalTicket.numeroTicket" class="center">Ticket {{ modalTicket.numeroTicket }}</div>
+        <template v-else>
+          <div class="center" style="font-weight: 700">FACTURA</div>
+          <div v-if="modalTicket.numeroTicket" class="center">{{ modalTicket.numeroTicket }}</div>
+        </template>
         <hr />
         <div class="line"><span>Cliente</span><span>{{ modalTicket.clienteNombre }}</span></div>
         <hr />
@@ -388,8 +405,12 @@ const buscadorRef = ref(null)
 // pierda al navegar a otra pantalla y volver a "Nueva venta".
 const { clienteSeleccionadoId, productoActivoId, tipoDocumento, notaMoneda, notaConIva, presupuestoMoneda, presupuestoConIva } = toRefs(ventaState)
 const esNota = computed(() => tipoDocumento.value === 'nota_entrega')
-// Nota "sin IVA": cards, buscador y carrito muestran la base sin impuesto.
-const mostrarSinIva = computed(() => esNota.value && !notaConIva.value)
+const esPresupuesto = computed(() => tipoDocumento.value === 'presupuesto')
+const monedaPrincipal = computed(() =>
+  (esNota.value && notaMoneda.value === 'usd') || (esPresupuesto.value && presupuestoMoneda.value === 'usd') ? 'usd' : 'bs'
+)
+// Nota o presupuesto "sin IVA": cards, buscador y carrito muestran la base sin impuesto.
+const mostrarSinIva = computed(() => (esNota.value && !notaConIva.value) || (esPresupuesto.value && !presupuestoConIva.value))
 const carrito = ventaState.carrito
 
 async function asegurarPrecios(productoId, forzar = false) {
@@ -457,7 +478,7 @@ const preciosDelProducto = computed(() => preciosPorProducto.value.get(productoA
 // nota de entrega cobra el precio con IVA embebido sin desglosarlo.
 // `ivaPorcentaje` (0 en nota) solo controla los rótulos del carrito.
 const ivaConfigurado = ref(16)
-const ivaPorcentaje = computed(() => (tipoDocumento.value === 'nota_entrega' ? 0 : ivaConfigurado.value))
+const ivaPorcentaje = computed(() => (esNota.value || (esPresupuesto.value && !presupuestoConIva.value) ? 0 : ivaConfigurado.value))
 
 // Cada línea lleva sus montos calculados con shared/venta.calculo.js — la
 // misma función que usa el backend al guardar la venta (y que imprime la
@@ -474,7 +495,9 @@ const carritoDetallado = computed(() =>
       const linea = precio
         ? esNota.value
           ? calcularLineaNota(precio, item.cantidad, ivaConfigurado.value, conIva, notaConIva.value)
-          : calcularLinea(precio, item.cantidad, ivaConfigurado.value, conIva)
+          : esPresupuesto.value && !presupuestoConIva.value
+            ? calcularLineaNota(precio, item.cantidad, ivaConfigurado.value, conIva, false)
+            : calcularLinea(precio, item.cantidad, ivaConfigurado.value, conIva)
         : null
       return { ...item, producto, precio, linea, stock: producto.stock, excedeStock: item.cantidad > producto.stock }
     })
@@ -493,6 +516,12 @@ const clienteActual = computed(() => clientes.value.find((c) => c.id === cliente
 // stock. Aplicar el límite al aceptar el modal garantiza que tanto el estado
 // como el valor visible del input cambien juntos.
 const modalStock = reactive({ abierto: false, productoId: null, nombre: '', detalle: '', stock: 0 })
+
+function agregarSiDisponible(productoId) {
+  const producto = productos.value.find((p) => p.id === productoId)
+  if (!producto || Number(producto.stock) <= 0) return
+  agregarProducto(productoId)
+}
 
 function confirmarCantidadConTope(productoId, valor) {
   const producto = productos.value.find((p) => p.id === productoId)
@@ -574,12 +603,15 @@ const modalTicket = reactive({
   abierto: false,
   numeroTicket: '',
   ventaId: null,
+  presupuestoId: null,
   imprimiendo: false,
   items: [],
   subtotalBs: 0,
+  subtotalUsd: 0,
   subtotalUsdt: 0,
   ivaPorcentaje: 0,
   ivaBs: 0,
+  ivaUsd: 0,
   ivaUsdt: 0,
   totalBs: 0,
   totalUsd: 0,
@@ -587,6 +619,8 @@ const modalTicket = reactive({
   tipoDocumento: 'factura',
   notaMoneda: 'usd',
   notaConIva: false,
+  presupuestoMoneda: 'usd',
+  presupuestoConIva: true,
   clienteNombre: '',
   copias: 2
 })
@@ -642,7 +676,16 @@ async function finalizarVenta() {
     errorVenta.value = 'Los precios o el stock cambiaron: revisa el ticket antes de finalizar.'
     return
   }
-  modalTicket.numeroTicket = ''
+  let proximoCorrelativo = ''
+  try {
+    proximoCorrelativo =
+      tipoDocumento.value === 'presupuesto'
+        ? await window.api.presupuestos.siguienteCodigo()
+        : await window.api.ventas.siguienteCorrelativo(tipoDocumento.value)
+  } catch {
+    proximoCorrelativo = ''
+  }
+  modalTicket.numeroTicket = proximoCorrelativo || ''
   modalTicket.ventaId = null
   modalTicket.presupuestoId = null
   modalTicket.imprimiendo = false
@@ -650,6 +693,7 @@ async function finalizarVenta() {
   modalTicket.notaMoneda = notaMoneda.value
   modalTicket.notaConIva = notaConIva.value
   modalTicket.presupuestoMoneda = presupuestoMoneda.value
+  modalTicket.presupuestoConIva = presupuestoConIva.value
   modalTicket.items = carritoDetallado.value.map((item) => ({
     precioId: item.precioId,
     cantidad: item.cantidad,
@@ -696,9 +740,9 @@ async function guardarPresupuestoDesdeTicket() {
     cliente_direccion: cli.direccion || null,
     cliente_telefono: cli.telefono || null,
     tipo_compra: 'contado',
-    moneda: presupuestoMoneda.value,
+    moneda: modalTicket.presupuestoMoneda,
     tasa_bcv: tasaBcv,
-    iva_porcentaje: presupuestoConIva.value ? ivaConfigurado.value : 0,
+    iva_porcentaje: modalTicket.presupuestoConIva ? ivaConfigurado.value : 0,
     items: carritoDetallado.value.map((item) => ({
       producto_id: item.productoId,
       cantidad: item.cantidad,
@@ -734,7 +778,7 @@ async function imprimirYCerrar() {
       const p = await guardarPresupuestoDesdeTicket()
       modalTicket.abierto = false
       limpiarTicket()
-      await window.api.presupuestos.imprimir(p.id)
+      await window.api.presupuestos.imprimir(p.id, modalTicket.copias)
       return
     }
     // La venta se registra recién acá: el backend congela precio unitario,

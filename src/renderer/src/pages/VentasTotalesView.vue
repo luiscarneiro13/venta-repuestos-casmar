@@ -110,9 +110,10 @@
       </table>
     </div>
 
-    <BaseModal v-if="modalVer.abierto" :title="`Venta ${modalVer.venta?.numero_ticket}`" @close="modalVer.abierto = false">
+    <BaseModal v-if="modalVer.abierto" :title="`Venta ${modalVer.venta?.numero_ticket || ''}`" @close="modalVer.abierto = false">
       <p v-if="modalVer.cargando" class="muted">Cargando…</p>
       <div v-else-if="modalVer.venta" class="ticket">
+        <div class="line"><span>Nro.</span><span>{{ modalVer.venta.numero_ticket }}</span></div>
         <div class="line"><span>Cliente</span><span>{{ modalVer.venta.cliente_nombre || 'Sin cliente' }}</span></div>
         <div class="line"><span>Atendido por</span><span>{{ modalVer.venta.usuario_nombre || '—' }}</span></div>
         <div class="line">

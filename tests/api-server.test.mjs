@@ -135,7 +135,7 @@ test('una venta creada por un esclavo queda en la BD del servidor con el rol cor
     args: [{ clienteId: cliente.datos.data.id, usuarioId: adminId, items: [{ precioId, cantidad: 1 }] }]
   }, token)
   assert.equal(venta.status, 200)
-  assert.match(venta.datos.data.numero_ticket, /^T-/)
+  assert.match(venta.datos.data.numero_ticket, /^\d{4,}$/)
 })
 
 test('logout remoto cierra solo ese token, no la sesión local', async () => {

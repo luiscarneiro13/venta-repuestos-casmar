@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
-import { mkdirSync, copyFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 // `electron` solo se puede importar como módulo dentro de la app; en los
@@ -92,6 +92,13 @@ export function reiniciarBaseDeDatos() {
       // Los movimientos se conservan pero sus ventas ya no existen: se suelta
       // la referencia (el motivo "Anulación T-XXXX" queda como texto igual).
       db.exec('UPDATE inventario_movimientos SET venta_id = NULL WHERE venta_id IS NOT NULL')
+      db.prepare(
+        `DELETE FROM configuracion WHERE clave IN (
+          'correlativo_factura_siguiente',
+          'correlativo_nota_entrega_siguiente',
+          'correlativo_presupuesto_siguiente'
+        )`
+      ).run()
     })()
   } finally {
     db.pragma('foreign_keys = ON')

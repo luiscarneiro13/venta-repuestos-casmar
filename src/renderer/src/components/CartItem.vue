@@ -8,8 +8,14 @@
         </span>
         <span class="price" :class="{ 'sin-precio': !item.precio }">
           <template v-if="item.precio && item.linea">
-            {{ formatMontoBs(item.linea.unitarioConIva.bs) }} c/u
-            <small class="muted equiv">{{ item.linea.unitarioConIva.usd == null ? '—' : formatUsd(item.linea.unitarioConIva.usd) }} c/u</small>
+            <template v-if="moneda === 'usd'">
+              {{ item.linea.unitarioConIva.usd == null ? '—' : formatUsd(item.linea.unitarioConIva.usd) }} c/u
+              <small class="muted equiv">{{ formatMontoBs(item.linea.unitarioConIva.bs) }} c/u</small>
+            </template>
+            <template v-else>
+              {{ formatMontoBs(item.linea.unitarioConIva.bs) }} c/u
+              <small class="muted equiv">{{ item.linea.unitarioConIva.usd == null ? '—' : formatUsd(item.linea.unitarioConIva.usd) }} c/u</small>
+            </template>
           </template>
           <template v-else>Selecciona un precio →</template>
         </span>
@@ -44,10 +50,18 @@
     </div>
     <div class="num" style="width: 140px; text-align: right; font-weight: 600; font-size: 14px">
       <template v-if="item.precio && item.linea">
-        {{ formatMontoBs(item.linea.total.bs) }}
-        <div class="muted equiv-sub">
+        <template v-if="moneda === 'usd'">
           {{ item.linea.total.usd == null ? '—' : formatUsd(item.linea.total.usd) }}
-        </div>
+          <div class="muted equiv-sub">
+            {{ formatMontoBs(item.linea.total.bs) }}
+          </div>
+        </template>
+        <template v-else>
+          {{ formatMontoBs(item.linea.total.bs) }}
+          <div class="muted equiv-sub">
+            {{ item.linea.total.usd == null ? '—' : formatUsd(item.linea.total.usd) }}
+          </div>
+        </template>
       </template>
       <template v-else>—</template>
     </div>
@@ -59,7 +73,8 @@ import { formatMontoBs, formatUsd } from '../composables/useFormato'
 
 const props = defineProps({
   item: { type: Object, required: true },
-  selected: { type: Boolean, default: false }
+  selected: { type: Boolean, default: false },
+  moneda: { type: String, default: 'bs' }
 })
 const emit = defineEmits(['set-cantidad', 'confirmar-cantidad', 'remove', 'select'])
 

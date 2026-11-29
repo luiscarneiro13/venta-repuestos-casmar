@@ -140,8 +140,8 @@
               <th>Unid.</th>
               <th>Descripción</th>
               <th>Marca</th>
-              <th class="num">P.U. ($)</th>
-              <th class="num">Total ($)</th>
+              <th style="text-align: center">P.U. ({{ modalVer.data.moneda === 'bs' ? 'Bs' : '$' }})</th>
+              <th style="text-align: center">Total ({{ modalVer.data.moneda === 'bs' ? 'Bs' : '$' }})</th>
             </tr>
           </thead>
           <tbody>
@@ -150,16 +150,26 @@
               <td>{{ it.unidad }}</td>
               <td>{{ it.descripcion }}</td>
               <td>{{ it.marca || '—' }}</td>
-              <td class="num">{{ formatUsd(it.precio_unitario_usd) }}</td>
-              <td class="num">{{ formatUsd(it.subtotal_usd) }}</td>
+              <td class="num">{{ modalVer.data.moneda === 'bs' ? formatMontoBs(it.precio_unitario_bs) : formatUsd(it.precio_unitario_usd) }}</td>
+              <td class="num">{{ modalVer.data.moneda === 'bs' ? formatMontoBs(it.subtotal_bs) : formatUsd(it.subtotal_usd) }}</td>
             </tr>
           </tbody>
         </table>
 
         <div class="ticket" style="margin-top: 12px">
-          <div class="line"><span>Subtotal</span><span>{{ formatUsd(modalVer.data.subtotal_usd) }}</span></div>
-          <div class="line"><span>IVA ({{ modalVer.data.iva_porcentaje }}%)</span><span>{{ formatUsd(modalVer.data.iva_usd) }}</span></div>
-          <div class="line"><strong>Total</strong><strong>{{ formatUsd(modalVer.data.total_usd) }} · {{ formatMontoBs(modalVer.data.total_bs) }}</strong></div>
+          <div class="line">
+            <span>Subtotal</span>
+            <span>{{ modalVer.data.moneda === 'bs' ? formatMontoBs(modalVer.data.subtotal_bs) : formatUsd(modalVer.data.subtotal_usd) }}</span>
+          </div>
+          <div v-if="Number(modalVer.data.iva_porcentaje) > 0" class="line">
+            <span>IVA ({{ modalVer.data.iva_porcentaje }}%)</span>
+            <span>{{ modalVer.data.moneda === 'bs' ? formatMontoBs(modalVer.data.iva_bs) : formatUsd(modalVer.data.iva_usd) }}</span>
+          </div>
+          <div class="line">
+            <strong>Total</strong>
+            <strong v-if="modalVer.data.moneda === 'bs'">{{ formatMontoBs(modalVer.data.total_bs) }} · {{ formatUsd(modalVer.data.total_usd) }}</strong>
+            <strong v-else>{{ formatUsd(modalVer.data.total_usd) }} · {{ formatMontoBs(modalVer.data.total_bs) }}</strong>
+          </div>
         </div>
       </div>
       <template #footer>

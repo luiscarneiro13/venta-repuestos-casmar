@@ -26,8 +26,9 @@
         v-for="(producto, idx) in resultados"
         :key="producto.id"
         class="combobox-item producto-item"
-        :class="{ active: idx === indiceActivo }"
-        @mousemove="indiceActivo = idx"
+        :class="{ active: idx === indiceActivo && !estaDeshabilitado(producto), disabled: estaDeshabilitado(producto) }"
+        :aria-disabled="estaDeshabilitado(producto) || undefined"
+        @mousemove="!estaDeshabilitado(producto) && (indiceActivo = idx)"
         @mousedown.prevent="seleccionar(producto)"
       >
         <div class="producto-datos">
@@ -64,7 +65,9 @@ const props = defineProps({
   // (precio con IVA incluido). Con 0 se muestra el precio base.
   ivaPorcentaje: { type: Number, default: 0 },
   // Nota de entrega "sin IVA": el rango se muestra con la base sin impuesto.
-  sinIva: { type: Boolean, default: false }
+  sinIva: { type: Boolean, default: false },
+  // En la pantalla de venta impide seleccionar productos sin disponibilidad (stock <= 0).
+  bloquearSinStock: { type: Boolean, default: false }
 })
 const emit = defineEmits(['seleccionar', 'update:modelValue'])
 
@@ -126,16 +129,19 @@ function rangoPrecios(producto) {
   return `${formatUsd(conIva(producto, producto.precio_min_usd))} – ${formatUsd(conIva(producto, producto.precio_max_usd))}${sufijo}`
 }
 
+const estaDeshabilitado = (producto) => props.bloquearSinStock && Number(producto?.stock) <= 0
+
 function onInput() {
   mostrarTodos.value = false
   if (props.modelValue != null && props.productos.find((p) => p.id === props.modelValue)?.nombre !== query.value) {
     emit('update:modelValue', null)
   }
   abierto.value = query.value.trim() !== ''
-  indiceActivo.value = resultados.value.length === 1 ? 0 : -1
+  indiceActivo.value = resultados.value.length === 1 && !estaDeshabilitado(resultados.value[0]) ? 0 : -1
 }
 
 function seleccionar(producto) {
+  if (estaDeshabilitado(producto)) return
   emit('seleccionar', producto.id)
   emit('update:modelValue', producto.id)
   query.value = props.limpiarAlSeleccionar ? '' : producto.nombre
@@ -149,7 +155,15 @@ function mover(delta) {
   abierto.value = true
   const total = resultados.value.length
   if (total === 0) return
-  indiceActivo.value = indiceActivo.value === -1 ? (delta > 0 ? 0 : total - 1) : (indiceActivo.value + delta + total) % total
+  let idx = indiceActivo.value
+  for (let paso = 0; paso < total; paso++) {
+    idx = idx === -1 ? (delta > 0 ? 0 : total - 1) : (idx + delta + total) % total
+    if (!estaDeshabilitado(resultados.value[idx])) {
+      indiceActivo.value = idx
+      return
+    }
+  }
+  indiceActivo.value = -1
 }
 
 function onEnter() {
@@ -196,6 +210,15 @@ defineExpose({ enfocar })
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.producto-item.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.producto-item.disabled:hover {
+  background: transparent;
 }
 
 .producto-datos {

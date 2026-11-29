@@ -30,10 +30,12 @@ function obtenerLogoDataUri() {
 export function htmlPresupuesto(p) {
   const [anio = '', mes = '', dia = ''] = String(p.fecha || '').split('-')
   const items = Array.isArray(p.items) ? p.items : []
-  const FILAS_POR_PAGINA = 13
+  const FILAS_POR_PAGINA = 20
 
   const esBs = p.moneda === 'bs'
   const simbolo = esBs ? 'Bs.' : '$'
+  const ivaPct = p.iva_porcentaje === undefined || p.iva_porcentaje === null ? 16 : Number(p.iva_porcentaje)
+  const sinIva = ivaPct === 0
   const logoSrc = obtenerLogoDataUri()
 
   const grupos = []
@@ -44,137 +46,105 @@ export function htmlPresupuesto(p) {
 
   const totalPag = grupos.length
 
+  const fechaFmt = dia && mes && anio ? `${dia}/${mes}/${anio}` : String(p.fecha || '')
+  const clienteNombre = esc(p.cliente_nombre || 'Sin cliente')
+  const clienteExtra = [
+    p.cliente_documento ? `RIF/CI: ${p.cliente_documento}` : '',
+    p.cliente_direccion || '',
+    p.cliente_telefono ? `Tel: ${p.cliente_telefono}` : ''
+  ]
+    .filter(Boolean)
+    .map(esc)
+    .join(' · ')
+  const tipoCompraTxt = p.tipo_compra === 'credito' ? 'Crédito' : 'Contado'
+
   const renderCabecera = () => `
-    <div class="top-hdr">
-      <div>${logoSrc ? `<img src="${logoSrc}" class="top-logo" alt="Logo" />` : '<strong>TRUCKS ALCA, C.A.</strong>'}</div>
-      <div class="top-title">PRESUPUESTO</div>
-      <div class="top-spacer"></div>
+    <div class="cabecera">
+      <div class="negocio">
+        ${logoSrc ? `<img src="${logoSrc}" class="logo" alt="Logo" />` : ''}
+        <div class="nombre">TRUCKS ALCA, C.A.</div>
+        <div>RIF: J-507712621</div>
+        <div>CALLE 17 SUR CRUCE CON CARRERA 16 LOCAL NRO 1, SECTOR PUEBLO NUEVO SUR, EL TIGRE, ANZOÁTEGUI.</div>
+        <div>Teléfonos: 0414-2328849</div>
+      </div>
+      <div class="doc-box">
+        <div class="tipo">PRESUPUESTO</div>
+        <div class="nro">${esc(p.codigo)}</div>
+        <div>${esc(fechaFmt)}</div>
+        <div class="sub">${esc(tipoCompraTxt.toUpperCase())}</div>
+      </div>
     </div>
-
-    <table>
-      <tr>
-        <td style="width: 68%; vertical-align: top">
-          <div><strong>TRUCKS ALCA, C.A.</strong></div>
-          <div><strong>Rif: J- 507712621</strong></div>
-          <div><strong>Dirección: CALLE 17 SUR CRUCE CON CARRERA 16 LOCAL NRO<br/>LOCAL 1 SECTOR PUEBLO NUEVO SUR EL TIGRE ANZOATEGUI .</strong></div>
-          <div style="margin-top: 3px"><strong>Teléfonos: 0414-2328849</strong></div>
-        </td>
-        <td style="width: 32%; padding: 0; vertical-align: top">
-          <table>
-            <tr>
-              <td style="border-top: none; border-left: none"><strong>Numero de Orden:</strong></td>
-              <td class="c" style="border-top: none; border-right: none"><strong>${esc(p.codigo)}</strong></td>
-            </tr>
-            <tr>
-              <td style="border-left: none"><strong>Fecha:</strong></td>
-              <td class="c" style="border-right: none">${esc(dia)} &nbsp; ${esc(mes)} &nbsp; ${esc(anio)}</td>
-            </tr>
-            <tr>
-              <td rowspan="2" style="border-left: none; border-bottom: none"><strong>Tipo de Compra:</strong></td>
-              <td style="border-right: none">Contado: ${p.tipo_compra !== 'credito' ? '<strong>X</strong>' : ''}</td>
-            </tr>
-            <tr>
-              <td style="border-right: none; border-bottom: none">Crédito: ${p.tipo_compra === 'credito' ? '<strong>X</strong>' : ''}</td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-
-    <table>
-      <tr><td class="sec-bar" style="border-top: none">DATOS DEL CLIENTE</td></tr>
-      <tr><td>Nombre: ${esc(p.cliente_nombre)}</td></tr>
-      <tr><td>Rif: ${esc(p.cliente_documento || '')}</td></tr>
-      <tr><td>Dirección: ${esc(p.cliente_direccion || '')}</td></tr>
-      <tr><td>Teléfonos: ${esc(p.cliente_telefono || '')}</td></tr>
-    </table>`
+    <div class="meta">
+      <div>
+        <span>Cliente:</span> <strong>${clienteNombre}</strong>${clienteExtra ? `<br><span>${clienteExtra}</span>` : ''}
+      </div>
+      <div style="text-align: right; white-space: nowrap">
+        <span>Tipo de compra:</span> ${esc(tipoCompraTxt)}<br>
+        <span>Moneda:</span> ${esBs ? 'Bolívares (Bs.)' : 'Dólares ($)'}
+      </div>
+    </div>`
 
   const paginasHtml = grupos
     .map((grupo, pagIdx) => {
       const numPag = pagIdx + 1
       const esUltima = numPag === totalPag
-      const filas = [...grupo]
-      while (filas.length < FILAS_POR_PAGINA) filas.push(null)
-
-      const filasHtml = filas
-        .map((it, idx) => {
-          const idxGlobal = pagIdx * FILAS_POR_PAGINA + idx
-          if (!it) {
-            return `<tr>
-              <td class="c">${idxGlobal + 1}</td>
-              <td></td><td></td><td></td><td></td><td class="r">0,00</td>
-            </tr>`
-          }
+      const filasHtml = grupo
+        .map((it) => {
           const pu = esBs ? it.precio_unitario_bs : it.precio_unitario_usd
           const sub = esBs ? it.subtotal_bs : it.subtotal_usd
           return `<tr>
-            <td class="c">${it.cantidad}</td>
-            <td class="c">${esc(it.unidad || 'UND')}</td>
+            <td class="cant">${it.cantidad}</td>
+            <td class="cant">${esc(it.unidad || 'UND')}</td>
             <td>${it.producto_codigo ? `<strong>${esc(it.producto_codigo)}</strong> ` : ''}${esc(it.descripcion)}</td>
-            <td class="c">${esc(it.marca || '')}</td>
-            <td class="r">${fmtNum(pu)}</td>
-            <td class="r">${fmtNum(sub)}</td>
+            <td class="cant">${esc(it.marca || '')}</td>
+            <td class="num">${fmtNum(pu)}</td>
+            <td class="num">${fmtNum(sub)}</td>
           </tr>`
         })
         .join('')
 
-      const filaTotales = esUltima
-        ? `<tr>
-            <td colspan="4" rowspan="2" style="vertical-align: top"><em>Observaciones:</em> ${esc(p.observaciones || '')}</td>
-            <td class="c" style="font-size: 9.5px">I.V.A ${esc(p.iva_porcentaje ?? 16)}% (Base x ${esc(p.iva_porcentaje ?? 16)}%)</td>
-            <td class="r">${fmtNum(esBs ? p.iva_bs : p.iva_usd)}</td>
-          </tr>
-          <tr>
-            <td class="c" style="font-size: 9.5px"><strong>Total ${simbolo} (Base + IVA)</strong></td>
-            <td class="r"><strong>${fmtNum(esBs ? p.total_bs : p.total_usd)}</strong></td>
-          </tr>`
-        : `<tr>
-            <td colspan="4" rowspan="2" style="vertical-align: top"><em>Observaciones:</em> ${esc(p.observaciones || '')}</td>
-            <td class="c" style="font-size: 9.5px">Subtotal pág.</td>
-            <td class="r">—</td>
-          </tr>
-          <tr>
-            <td class="c" style="font-size: 9.5px"><strong>Continúa…</strong></td>
-            <td class="r">—</td>
-          </tr>`
+      const bloqueTotales = esUltima
+        ? `<div class="resumen-final">
+            <div class="observaciones">${p.observaciones ? `<strong>Observaciones:</strong> ${esc(p.observaciones)}` : ''}</div>
+            <div class="totales">
+              ${
+                sinIva
+                  ? `<div class="fila total"><span>Total ${simbolo} (Sin IVA)</span><span>${fmtNum(esBs ? p.total_bs : p.total_usd)}</span></div>`
+                  : `<div class="fila"><span>Subtotal ${simbolo}</span><span>${fmtNum(esBs ? p.subtotal_bs : p.subtotal_usd)}</span></div>
+                     <div class="fila"><span>I.V.A ${esc(ivaPct)}%</span><span>${fmtNum(esBs ? p.iva_bs : p.iva_usd)}</span></div>
+                     <div class="fila total"><span>Total ${simbolo} (Base + IVA)</span><span>${fmtNum(esBs ? p.total_bs : p.total_usd)}</span></div>`
+              }
+            </div>
+          </div>`
+        : `<div class="continua">Continúa en la siguiente página…</div>`
 
       return `
       <section class="hoja">
         ${renderCabecera()}
         <div class="cuerpo-items">
-          <table>
+          <table class="items">
             <thead>
               <tr>
-                <th style="width: 42px; border-top: none">Cant.</th>
-                <th style="width: 52px; border-top: none">Unid.</th>
-                <th style="border-top: none">Descripción</th>
-                <th style="width: 95px; border-top: none">Marca</th>
-                <th style="width: 68px; border-top: none">P.U.</th>
-                <th style="width: 78px; border-top: none">Total</th>
+                <th class="cant" style="width: 12mm">Cant.</th>
+                <th class="cant" style="width: 14mm">Unid.</th>
+                <th>Descripción</th>
+                <th class="cant" style="width: 24mm">Marca</th>
+                <th class="num" style="width: 26mm">P.U. (${simbolo})</th>
+                <th class="num" style="width: 28mm">Total (${simbolo})</th>
               </tr>
             </thead>
             <tbody>
               ${filasHtml}
-              ${filaTotales}
             </tbody>
           </table>
+          ${bloqueTotales}
         </div>
         <footer class="pie-hoja">
-          <table>
-            <tr>
-              <td colspan="2" class="sec-bar" style="width: 68%">POR TRUCKS ALCA, C.A.</td>
-              <td class="sec-bar" style="width: 32%">CLIENTE</td>
-            </tr>
-            <tr>
-              <td style="width: 22%">Solicitado Por:</td>
-              <td style="width: 46%">${esc(p.solicitado_por || '')}</td>
-              <td rowspan="2" style="vertical-align: top">Firma: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Sello:</td>
-            </tr>
-            <tr>
-              <td>Aprobado Por:</td>
-              <td>${esc(p.aprobado_por || '')}</td>
-            </tr>
-          </table>
+          <div class="firmas">
+            <div>Solicitado por${p.solicitado_por ? `: ${esc(p.solicitado_por)}` : ''}</div>
+            <div>Aprobado por${p.aprobado_por ? `: ${esc(p.aprobado_por)}` : ''}</div>
+            <div>Cliente (Firma / Sello)</div>
+          </div>
           <div class="paginacion">Página ${numPag} de ${totalPag}</div>
         </footer>
       </section>`
@@ -186,32 +156,46 @@ export function htmlPresupuesto(p) {
 <head>
 <meta charset="utf-8" />
 <style>
-  @page { size: letter; margin: 0; }
+  @page { size: Letter; margin: 0; }
   * { box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #111; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #111; margin: 0; padding: 0; }
   .hoja {
     width: 215.9mm;
     height: 277mm;
-    padding: 12mm;
+    padding: 12mm 16mm 10mm 16mm;
     display: flex;
     flex-direction: column;
     page-break-after: always;
     break-after: page;
   }
   .hoja:last-child { page-break-after: auto; break-after: auto; }
-  .cuerpo-items { flex: 1; }
-  .pie-hoja { margin-top: auto; }
+  .cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+  .logo { max-width: 50mm; max-height: 20mm; object-fit: contain; margin-bottom: 3px; }
+  .negocio { font-size: 10.5px; line-height: 1.35; max-width: 118mm; }
+  .negocio .nombre { font-weight: 700; font-size: 13px; }
+  .doc-box { border: 1.5px solid #222; padding: 7px 14px; text-align: center; min-width: 54mm; }
+  .doc-box .tipo { font-weight: 700; font-size: 13.5px; letter-spacing: .5px; }
+  .doc-box .nro { font-weight: 700; font-size: 13px; margin-top: 2px; }
+  .doc-box .sub { margin-top: 4px; font-size: 9.5px; letter-spacing: .8px; border-top: 1px solid #999; padding-top: 3px; }
+  .meta { margin-top: 7px; display: flex; justify-content: space-between; gap: 20px; font-size: 11px; padding-bottom: 6px; border-bottom: 1px solid #ccc; }
+  .meta span { color: #555; }
+  .cuerpo-items { flex: 1; display: flex; flex-direction: column; }
+  table.items { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  table.items th { border-bottom: 2px solid #222; text-align: left; padding: 4px 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .4px; }
+  table.items td { border-bottom: 1px solid #e0e0e0; padding: 3px 5px; vertical-align: top; font-size: 10px; line-height: 1.2; }
+  table.items td.num { text-align: right; white-space: nowrap; }
+  table.items th.num { text-align: center; white-space: nowrap; }
+  table.items td.cant, table.items th.cant { text-align: center; white-space: nowrap; }
+  .resumen-final { margin-top: 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+  .observaciones { flex: 1; font-size: 10.5px; color: #333; line-height: 1.35; }
+  .totales { margin-left: auto; width: 76mm; }
+  .totales .fila { display: flex; justify-content: space-between; padding: 3px 0; font-size: 11px; }
+  .totales .total { border-top: 2px solid #222; font-weight: 700; font-size: 13px; padding-top: 5px; margin-top: 4px; }
+  .continua { margin-top: 8px; text-align: right; font-size: 10px; font-style: italic; color: #555; }
+  .pie-hoja { margin-top: auto; padding-top: 6mm; border-top: 1px solid #bbb; }
+  .firmas { margin-top: 8mm; display: flex; gap: 18mm; }
+  .firmas div { flex: 1; border-top: 1px solid #333; padding-top: 4px; text-align: center; font-size: 10.5px; }
   .paginacion { margin-top: 4mm; text-align: right; font-size: 10px; font-weight: 600; color: #444; }
-  table { width: 100%; border-collapse: collapse; }
-  td, th { border: 1px solid #444; padding: 3px 6px; }
-  th { background: #fff; font-weight: bold; text-align: center; }
-  .c { text-align: center; }
-  .r { text-align: right; }
-  .top-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-  .top-logo { width: 140px; height: auto; object-fit: contain; }
-  .top-title { flex: 1; text-align: center; font-size: 15px; font-weight: bold; letter-spacing: 0.5px; }
-  .top-spacer { width: 140px; }
-  .sec-bar { background: #f2e4e4; text-align: center; font-weight: bold; font-style: italic; }
 </style>
 </head>
 <body>
@@ -229,21 +213,27 @@ async function cargarVentanaHtml(html) {
   return win
 }
 
-export async function imprimirPresupuesto(presupuesto, deviceName = '') {
+export async function imprimirPresupuesto(presupuesto, nombreImpresora = '', copias = 1) {
+  const totalCopias = Math.max(1, Math.floor(Number(copias) || 1))
+  const silent = Boolean(nombreImpresora)
   const win = await cargarVentanaHtml(htmlPresupuesto(presupuesto))
   try {
-    await new Promise((resolve, reject) => {
-      win.webContents.print(
-        {
-          silent: Boolean(deviceName),
-          deviceName: deviceName || undefined,
-          printBackground: true,
-          pageSize: 'Letter',
-          margins: { marginType: 'none' }
-        },
-        (ok, err) => (ok ? resolve() : reject(new Error(err || 'Error al imprimir')))
-      )
-    })
+    const iteraciones = silent ? totalCopias : 1
+    for (let i = 0; i < iteraciones; i++) {
+      await new Promise((resolve, reject) => {
+        win.webContents.print(
+          {
+            silent,
+            deviceName: nombreImpresora || undefined,
+            printBackground: true,
+            pageSize: 'Letter',
+            margins: { marginType: 'none' },
+            ...(silent ? {} : { copies: totalCopias })
+          },
+          (ok, err) => (ok ? resolve() : reject(new Error(err || 'Error al imprimir')))
+        )
+      })
+    }
   } finally {
     win.destroy()
   }

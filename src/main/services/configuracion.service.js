@@ -1,4 +1,6 @@
 import * as configuracionRepo from '../repositories/configuracion.repo.js'
+import * as ventasRepo from '../repositories/ventas.repo.js'
+import { presupuestosRepo } from '../repositories/presupuestos.repo.js'
 
 const IVA_DEFAULT = 16
 
@@ -42,4 +44,72 @@ export function guardarNegocio(datos = {}) {
     configuracionRepo.guardar(CLAVES_NEGOCIO[campo], valor || null)
   }
   return obtenerNegocio()
+}
+
+// Correlativos próximos configurables por tipo de documento.
+const CAMPOS_CORRELATIVO = [
+  {
+    campo: 'factura',
+    clave: 'correlativo_factura_siguiente',
+    etiqueta: 'factura',
+    articulo: 'una',
+    formatear: (n) => String(n).padStart(4, '0'),
+    existe: (codigo) => ventasRepo.existeNumeroTicket(codigo)
+  },
+  {
+    campo: 'nota_entrega',
+    clave: 'correlativo_nota_entrega_siguiente',
+    etiqueta: 'nota de entrega',
+    articulo: 'una',
+    formatear: (n) => 'NE-' + String(n).padStart(4, '0'),
+    existe: (codigo) => ventasRepo.existeNumeroTicket(codigo)
+  },
+  {
+    campo: 'presupuesto',
+    clave: 'correlativo_presupuesto_siguiente',
+    etiqueta: 'presupuesto',
+    articulo: 'un',
+    formatear: (n) => String(n).padStart(4, '0'),
+    existe: (codigo) => presupuestosRepo.existeCodigo(codigo)
+  }
+]
+
+export function obtenerCorrelativos() {
+  return {
+    factura: ventasRepo.siguienteCorrelativoNumero('factura'),
+    nota_entrega: ventasRepo.siguienteCorrelativoNumero('nota_entrega'),
+    presupuesto: presupuestosRepo.siguienteCodigoNumero(),
+    factura_formato: ventasRepo.siguienteCorrelativo('factura'),
+    nota_entrega_formato: ventasRepo.siguienteCorrelativo('nota_entrega'),
+    presupuesto_formato: presupuestosRepo.siguienteCodigo()
+  }
+}
+
+export function guardarCorrelativos(datos = {}) {
+  const pares = []
+  for (const def of CAMPOS_CORRELATIVO) {
+    if (datos[def.campo] === undefined) continue
+    const crudo = datos[def.campo]
+    const n =
+      typeof crudo === 'number'
+        ? crudo
+        : crudo === null || String(crudo).trim() === ''
+          ? NaN
+          : Number(crudo)
+    if (!Number.isInteger(n) || n < 1) {
+      throw new Error(`El correlativo de ${def.etiqueta} debe ser un número entero mayor o igual a 1.`)
+    }
+    const formato = def.formatear(n)
+    if (def.existe(formato)) {
+      throw new Error(`El correlativo ${formato} ya fue usado en ${def.articulo} ${def.etiqueta} existente.`)
+    }
+    pares.push([def.clave, String(n)])
+  }
+
+  if (pares.length === 0) {
+    throw new Error('Debe indicar al menos un correlativo para guardar.')
+  }
+
+  configuracionRepo.guardarVarios(pares)
+  return obtenerCorrelativos()
 }

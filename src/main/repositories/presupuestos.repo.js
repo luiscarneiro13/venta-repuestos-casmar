@@ -1,11 +1,43 @@
 import { getDb } from '../db/connection.js'
 
+const CLAVE_CORRELATIVO_PRESUPUESTO = 'correlativo_presupuesto_siguiente'
+
+function resolverSiguienteCodigo(db) {
+  let n = null
+  const fila = db
+    .prepare('SELECT valor FROM configuracion WHERE clave = ?')
+    .get(CLAVE_CORRELATIVO_PRESUPUESTO)
+  if (fila && fila.valor !== null && String(fila.valor).trim() !== '') {
+    const parsed = Number(fila.valor)
+    if (Number.isInteger(parsed) && parsed >= 1) {
+      n = parsed
+    }
+  }
+
+  if (n === null) {
+    const row = db.prepare('SELECT MAX(CAST(codigo AS INTEGER)) AS max_cod FROM presupuestos').get()
+    n = (row?.max_cod || 0) + 1
+  }
+
+  const existeStmt = db.prepare('SELECT 1 FROM presupuestos WHERE codigo = ?')
+  while (existeStmt.get(String(n).padStart(4, '0'))) {
+    n++
+  }
+
+  return { numero: n, formato: String(n).padStart(4, '0') }
+}
+
 export const presupuestosRepo = {
   siguienteCodigo() {
-    const db = getDb()
-    const row = db.prepare('SELECT MAX(CAST(codigo AS INTEGER)) AS max_cod FROM presupuestos').get()
-    const next = (row?.max_cod || 0) + 1
-    return String(next).padStart(4, '0')
+    return resolverSiguienteCodigo(getDb()).formato
+  },
+
+  siguienteCodigoNumero() {
+    return resolverSiguienteCodigo(getDb()).numero
+  },
+
+  existeCodigo(codigo) {
+    return Boolean(getDb().prepare('SELECT 1 FROM presupuestos WHERE codigo = ?').get(codigo))
   },
 
   listar(filtros = {}) {
@@ -70,7 +102,13 @@ export const presupuestosRepo = {
   crear(datos, items) {
     const db = getDb()
     const tx = db.transaction(() => {
-      const codigo = datos.codigo || this.siguienteCodigo()
+      let codigo = datos.codigo
+      let numeroAsignado = null
+      if (!codigo) {
+        const siguiente = resolverSiguienteCodigo(db)
+        codigo = siguiente.formato
+        numeroAsignado = siguiente.numero
+      }
       const res = db
         .prepare(
           `INSERT INTO presupuestos (
@@ -100,6 +138,14 @@ export const presupuestosRepo = {
       for (const it of items) {
         stmtItem.run({ ...it, presupuesto_id: presupuestoId })
       }
+
+      if (numeroAsignado !== null) {
+        db.prepare(
+          `INSERT INTO configuracion (clave, valor) VALUES (?, ?)
+           ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = datetime('now', 'localtime')`
+        ).run(CLAVE_CORRELATIVO_PRESUPUESTO, String(numeroAsignado + 1))
+      }
+
       return presupuestoId
     })
     const id = tx()

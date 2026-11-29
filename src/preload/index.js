@@ -77,14 +77,16 @@ const api = {
       ipcRenderer.invoke('ventas:graficoVentasTotales', periodo, desde, hasta),
     crear: (venta) => ipcRenderer.invoke('ventas:crear', venta),
     detalle: (id) => ipcRenderer.invoke('ventas:detalle', id),
-    anular: (id, motivo, usuarioId) => ipcRenderer.invoke('ventas:anular', id, motivo, usuarioId)
+    anular: (id, motivo, usuarioId) => ipcRenderer.invoke('ventas:anular', id, motivo, usuarioId),
+    siguienteCorrelativo: (tipoDocumento) => ipcRenderer.invoke('ventas:siguienteCorrelativo', tipoDocumento)
   },
   presupuestos: {
+    siguienteCodigo: () => ipcRenderer.invoke('presupuestos:siguienteCodigo'),
     listar: (filtros) => ipcRenderer.invoke('presupuestos:listar', filtros),
     buscarPorId: (id) => ipcRenderer.invoke('presupuestos:buscarPorId', id),
     crear: (datos) => ipcRenderer.invoke('presupuestos:crear', datos),
     actualizarEstatus: (id, estatus) => ipcRenderer.invoke('presupuestos:actualizarEstatus', id, estatus),
-    imprimir: (id) => ipcRenderer.invoke('presupuestos:imprimir', id),
+    imprimir: (id, copias = 1) => ipcRenderer.invoke('presupuestos:imprimir', id, copias),
     descargarPdf: (id) => ipcRenderer.invoke('presupuestos:descargarPdf', id)
   },
   impresora: {
@@ -121,7 +123,9 @@ const api = {
     obtenerIva: () => ipcRenderer.invoke('configuracion:obtenerIva'),
     guardarIva: (porcentaje) => ipcRenderer.invoke('configuracion:guardarIva', porcentaje),
     obtenerNegocio: () => ipcRenderer.invoke('configuracion:obtenerNegocio'),
-    guardarNegocio: (datos) => ipcRenderer.invoke('configuracion:guardarNegocio', datos)
+    guardarNegocio: (datos) => ipcRenderer.invoke('configuracion:guardarNegocio', datos),
+    obtenerCorrelativos: () => ipcRenderer.invoke('configuracion:obtenerCorrelativos'),
+    guardarCorrelativos: (datos) => ipcRenderer.invoke('configuracion:guardarCorrelativos', datos)
   },
   appConfig: {
     obtener: () => ipcRenderer.invoke('appConfig:obtener'),

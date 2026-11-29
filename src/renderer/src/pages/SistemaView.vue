@@ -30,6 +30,93 @@
     </div>
 
     <div class="card" style="padding: 24px; margin-top: 16px">
+      <h2 class="titulo-tabla" style="padding: 0 0 12px">Correlativos de documentos</h2>
+      <p class="muted" style="margin-bottom: 6px">
+        Indica el número con el que saldrá el próximo documento (por ejemplo, para continuar el
+        correlativo de tus facturas preimpresas del SENIAT). Cada documento emitido lo
+        autoincrementa automáticamente.
+      </p>
+      <small class="correlativo-preview" style="margin-bottom: 16px">
+        Ingresa solo el número entero, sin letras ni ceros a la izquierda (ej.: escribe <strong>45</strong> para emitir <strong>0045</strong> o <strong>1501</strong> para emitir <strong>1501</strong>; en notas de entrega el prefijo <strong>NE-</strong> se agrega solo).
+      </small>
+
+      <div class="correlativos-grid">
+        <div class="login-field">
+          <label class="field-label" for="corr-factura">Próxima factura</label>
+          <input
+            id="corr-factura"
+            v-model="correlativos.factura"
+            class="input"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            :disabled="cargandoCorrelativos || guardandoCorrelativos"
+            @input="guardadoCorrelativos = false"
+          />
+          <small class="correlativo-preview">
+            Saldrá como: <strong>{{ previewFormato(correlativos.factura) }}</strong>
+          </small>
+        </div>
+
+        <div class="login-field">
+          <label class="field-label" for="corr-nota">Próxima nota de entrega</label>
+          <input
+            id="corr-nota"
+            v-model="correlativos.nota_entrega"
+            class="input"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            :disabled="cargandoCorrelativos || guardandoCorrelativos"
+            @input="guardadoCorrelativos = false"
+          />
+          <small class="correlativo-preview">
+            Saldrá como: <strong>{{ previewFormato(correlativos.nota_entrega, 'NE-') }}</strong>
+          </small>
+        </div>
+
+        <div class="login-field">
+          <label class="field-label" for="corr-presupuesto">Próximo presupuesto</label>
+          <input
+            id="corr-presupuesto"
+            v-model="correlativos.presupuesto"
+            class="input"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            :disabled="cargandoCorrelativos || guardandoCorrelativos"
+            @input="guardadoCorrelativos = false"
+          />
+          <small class="correlativo-preview">
+            Saldrá como: <strong>{{ previewFormato(correlativos.presupuesto) }}</strong>
+          </small>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; margin-top: 18px; align-items: center">
+        <button
+          class="btn btn-primary"
+          :disabled="guardandoCorrelativos || cargandoCorrelativos"
+          @click="guardarCorrelativos"
+        >
+          {{ guardandoCorrelativos ? 'Guardando…' : 'Guardar correlativos' }}
+        </button>
+        <span
+          v-if="guardadoCorrelativos"
+          style="color: var(--success); font-size: 12px"
+        >
+          Correlativos guardados correctamente.
+        </span>
+      </div>
+      <p v-if="errorCorrelativos" class="warning-box" style="margin-top: 14px">
+        {{ errorCorrelativos }}
+      </p>
+    </div>
+
+    <div class="card" style="padding: 24px; margin-top: 16px">
       <h2 class="titulo-tabla" style="padding: 0 0 12px">Conexión en red local</h2>
       <p class="muted" style="margin-bottom: 16px">
         Elige si esta PC es la <strong>Principal</strong> (tiene la base de datos y atiende a las demás)
@@ -86,6 +173,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import BackLink from '../components/BackLink.vue'
 import { mensajeError } from '../composables/useErrores'
+import { alCambiar } from '../composables/useEventos'
 
 const version = ref('...')
 const modo = import.meta.env.MODE ?? 'production'
@@ -96,6 +184,54 @@ const probando = ref(false)
 const resultadoPrueba = ref(null)
 const error = ref('')
 
+const correlativos = reactive({ factura: '', nota_entrega: '', presupuesto: '' })
+const cargandoCorrelativos = ref(false)
+const guardandoCorrelativos = ref(false)
+const guardadoCorrelativos = ref(false)
+const errorCorrelativos = ref('')
+
+function previewFormato(valor, prefijo = '') {
+  const n = Number(valor)
+  if (!Number.isInteger(n) || n < 1) return '—'
+  return prefijo + String(n).padStart(4, '0')
+}
+
+async function cargarCorrelativos() {
+  cargandoCorrelativos.value = true
+  try {
+    const datos = await window.api.configuracion.obtenerCorrelativos()
+    correlativos.factura = datos.factura
+    correlativos.nota_entrega = datos.nota_entrega
+    correlativos.presupuesto = datos.presupuesto
+    errorCorrelativos.value = ''
+  } catch (e) {
+    errorCorrelativos.value = mensajeError(e)
+  } finally {
+    cargandoCorrelativos.value = false
+  }
+}
+
+async function guardarCorrelativos() {
+  errorCorrelativos.value = ''
+  guardadoCorrelativos.value = false
+  guardandoCorrelativos.value = true
+  try {
+    const datos = await window.api.configuracion.guardarCorrelativos({
+      factura: correlativos.factura === '' ? '' : Number(correlativos.factura),
+      nota_entrega: correlativos.nota_entrega === '' ? '' : Number(correlativos.nota_entrega),
+      presupuesto: correlativos.presupuesto === '' ? '' : Number(correlativos.presupuesto)
+    })
+    correlativos.factura = datos.factura
+    correlativos.nota_entrega = datos.nota_entrega
+    correlativos.presupuesto = datos.presupuesto
+    guardadoCorrelativos.value = true
+  } catch (e) {
+    errorCorrelativos.value = mensajeError(e)
+  } finally {
+    guardandoCorrelativos.value = false
+  }
+}
+
 onMounted(async () => {
   version.value = await window.api.sistema.version()
   const cfg = await window.api.appConfig.obtener()
@@ -103,6 +239,11 @@ onMounted(async () => {
   form.modo = cfg.modo
   form.servidor = cfg.servidor ?? ''
   form.puerto = cfg.puerto
+  await cargarCorrelativos()
+})
+
+alCambiar(['ventas', 'config', 'todo'], () => {
+  if (!guardandoCorrelativos.value) cargarCorrelativos()
 })
 
 async function probar() {
@@ -167,7 +308,22 @@ async function guardar() {
   color: var(--text-secondary);
   font-size: 11.5px;
 }
+.correlativos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.correlativo-preview {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.correlativo-preview strong {
+  color: var(--text-primary);
+}
 @media (max-width: 700px) {
-  .modo-selector { grid-template-columns: 1fr; }
+  .modo-selector,
+  .correlativos-grid { grid-template-columns: 1fr; }
 }
 </style>

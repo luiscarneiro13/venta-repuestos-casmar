@@ -97,8 +97,12 @@ const CSS = `
   table.items { width: 100%; border-collapse: collapse; margin-top: 6px }
   table.items th { border-bottom: 2px solid #222; text-align: left; padding: 4px 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px }
   table.items td { border-bottom: 1px solid #e0e0e0; padding: 3.5px 6px; vertical-align: top; font-size: 10.5px; line-height: 1.2 }
-  td.num, th.num { text-align: right; white-space: nowrap }
-  td.cant, th.cant { text-align: center; white-space: nowrap }
+  table.items td.num { text-align: right; white-space: nowrap }
+  table.items th.num { text-align: center; white-space: nowrap }
+  table.items td.cant, table.items th.cant { text-align: center; white-space: nowrap }
+  body.pagina-nota .hoja { padding: 11mm 16mm 10mm 16mm }
+  body.pagina-nota table.items td { padding: 2.5px 6px; font-size: 10px; line-height: 1.15 }
+  body.pagina-nota .recibo .linea { margin-top: 5mm }
   .tipo-precio { color: #666; font-size: 9.5px; margin-top: 1px }
   .totales { margin-top: 8px; margin-left: auto; width: 74mm }
   .totales .fila { display: flex; justify-content: space-between; padding: 3px 0 }
@@ -157,7 +161,7 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
         <td class="num">${monto(item.subtotal_usd, item.subtotal_bs)}</td>
       </tr>`
 
-  const FILAS_POR_PAGINA_VENTA = 17
+  const FILAS_POR_PAGINA_VENTA = esNota ? 25 : 17
   const grupos = []
   for (let i = 0; i < items.length; i += FILAS_POR_PAGINA_VENTA) {
     grupos.push(items.slice(i, i + FILAS_POR_PAGINA_VENTA))
@@ -204,7 +208,7 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
       ${bloqueNegocio(negocio)}
       <div class="doc-box">
         <div class="tipo">${tituloDoc}</div>
-        <div class="nro">Nro. ${esc(venta.numero_ticket)}</div>
+        <div class="nro">${esNota ? `Nro. ${esc(venta.numero_ticket)}` : esc(venta.numero_ticket)}</div>
         <div>${esc(formatearFechaHora(venta.creado_en))}</div>
         <div class="copia">${copia === 'copia' ? 'COPIA' : 'ORIGINAL'}</div>
       </div>
