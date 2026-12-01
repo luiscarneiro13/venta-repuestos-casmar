@@ -104,7 +104,7 @@
             </td>
             <td>{{ formatFechaHoraUtc(v.creado_en) }}</td>
             <td><StatusTag :estado="v.estado" /></td>
-            <td>
+            <td style="white-space: nowrap">
               <button class="icon-btn" title="Ver venta" @click="verVenta(v)">👁</button>
               <button
                 v-if="v.estado !== 'anulada' && puedeAnular"
@@ -113,6 +113,14 @@
                 @click="pedirAnular(v)"
               >
                 🗑
+              </button>
+              <button
+                v-if="v.tipo_documento !== 'nota_entrega' && puedeEliminar"
+                class="icon-btn icon-btn-danger"
+                title="Eliminar factura definitivamente (Super Admin)"
+                @click="pedirEliminar(v)"
+              >
+                ✕
               </button>
             </td>
           </tr>
@@ -305,6 +313,36 @@
       @cancel="confirmarAnular.abierto = false"
     />
 
+    <BaseModal
+      v-if="confirmarEliminar.abierto"
+      title="Eliminar factura definitivamente"
+      @close="!confirmarEliminar.eliminando && (confirmarEliminar.abierto = false)"
+    >
+      <p style="margin: 0; font-size: 12.5px; color: var(--text-primary); line-height: 1.5">
+        ¿Eliminar por completo la factura <strong>{{ confirmarEliminar.venta?.numero_ticket }}</strong>?
+        Desaparecerá del sistema, sus productos volverán al inventario (si estaba activa) y esta acción no se puede deshacer.
+      </p>
+      <p v-if="confirmarEliminar.error" class="warning-box" style="margin-top: 10px">{{ confirmarEliminar.error }}</p>
+      <template #footer>
+        <button
+          class="btn btn-outline"
+          type="button"
+          :disabled="confirmarEliminar.eliminando"
+          @click="confirmarEliminar.abierto = false"
+        >
+          Cancelar
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="confirmarEliminar.eliminando"
+          @click="ejecutarEliminacion"
+        >
+          {{ confirmarEliminar.eliminando ? 'Eliminando…' : 'Sí, eliminar' }}
+        </button>
+      </template>
+    </BaseModal>
+
     <BaseModal v-if="modalAnular.abierto" title="Motivo de anulación" @close="modalAnular.abierto = false">
       <p class="muted">
         Se anulará el ticket <strong>{{ modalAnular.venta?.numero_ticket }}</strong>. Indica el motivo de la anulación.
@@ -424,6 +462,8 @@ const totalContadoBs = computed(() => ventasActivas.value.reduce((s, v) => s + v
 
 // Anular devuelve stock y saca la venta de los totales: solo administradores.
 const puedeAnular = computed(() => puedeHacer('ventas.anular'))
+// Borrado definitivo de facturas: exclusivo del Admin de Sistema (Super Admin).
+const puedeEliminar = computed(() => puedeHacer('ventas.eliminar'))
 const modalVer = reactive({
   abierto: false,
   cargando: false,
@@ -546,6 +586,34 @@ async function reimprimirVenta() {
 //   2. BaseModal pide el motivo y ejecuta la anulación.
 const confirmarAnular = reactive({ abierto: false, venta: null })
 const modalAnular = reactive({ abierto: false, venta: null, motivo: '', guardando: false, error: '' })
+const confirmarEliminar = reactive({ abierto: false, venta: null, eliminando: false, error: '' })
+
+function pedirEliminar(venta) {
+  confirmarEliminar.abierto = true
+  confirmarEliminar.venta = venta
+  confirmarEliminar.error = ''
+}
+
+async function ejecutarEliminacion() {
+  const venta = confirmarEliminar.venta
+  if (!venta || confirmarEliminar.eliminando) return
+  confirmarEliminar.eliminando = true
+  confirmarEliminar.error = ''
+  error.value = ''
+  try {
+    if (typeof window.api?.ventas?.eliminar !== 'function') {
+      throw new Error('Reinicia la aplicación para cargar el canal de eliminación de facturas.')
+    }
+    await window.api.ventas.eliminar(venta.id)
+    confirmarEliminar.abierto = false
+    confirmarEliminar.venta = null
+    await cargarVentasDeHoy()
+  } catch (e) {
+    confirmarEliminar.error = mensajeError(e)
+  } finally {
+    confirmarEliminar.eliminando = false
+  }
+}
 
 function pedirAnular(venta) {
   confirmarAnular.abierto = true

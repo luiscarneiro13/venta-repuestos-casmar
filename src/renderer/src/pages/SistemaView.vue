@@ -55,7 +55,7 @@
             @input="guardadoCorrelativos = false"
           />
           <small class="correlativo-preview">
-            Saldrá como: <strong>{{ previewFormato(correlativos.factura) }}</strong>
+            Saldrá como: <strong>{{ previewFormato(correlativos.factura) }}</strong> · Control: <strong>{{ previewControl(correlativos.factura) }}</strong>
           </small>
         </div>
 
@@ -194,6 +194,12 @@ function previewFormato(valor, prefijo = '') {
   const n = Number(valor)
   if (!Number.isInteger(n) || n < 1) return '—'
   return prefijo + String(n).padStart(4, '0')
+}
+
+function previewControl(valor) {
+  const n = Number(valor)
+  if (!Number.isInteger(n) || n < 1) return '—'
+  return `00-${String(n).padStart(6, '0')}`
 }
 
 async function cargarCorrelativos() {

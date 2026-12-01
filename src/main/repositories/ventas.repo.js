@@ -308,6 +308,19 @@ export function detalleDeVenta(ventaId) {
     .all(ventaId)
 }
 
+export function asignarNumeroControl(id, numeroControl) {
+  const db = getDb()
+  const venta = buscarPorId(id)
+  if (!venta) throw new Error('Venta no encontrada')
+  if (venta.tipo_documento !== 'factura') {
+    throw new Error('Solo las facturas llevan número de control')
+  }
+  const ctrl = validarNumeroControlManual(db, numeroControl)
+  if (!ctrl) throw new Error('Indica un número de control válido')
+  db.prepare('UPDATE ventas SET numero_control = ? WHERE id = ?').run(ctrl, id)
+  return buscarPorId(id)
+}
+
 export function anular(id, { motivo, usuarioId }) {
   getDb()
     .prepare(
@@ -497,4 +510,91 @@ export function reemitir({
 
   const nuevaVentaId = reemitirEnTransaccion()
   return buscarPorId(nuevaVentaId)
+}
+
+export function eliminarDefinitiva(id, usuarioId = null) {
+  const db = getDb()
+
+  const eliminarEnTransaccion = db.transaction(() => {
+    const venta = buscarPorId(id)
+    if (!venta) {
+      throw new Error('Venta no encontrada')
+    }
+    if (venta.tipo_documento !== 'factura') {
+      throw new Error('Solo se pueden eliminar facturas desde esta opción')
+    }
+
+    const movimientos =
+      venta.estado === 'anulada'
+        ? db
+            .prepare(
+              `SELECT id, producto_id, tipo, cantidad
+               FROM inventario_movimientos
+               WHERE venta_id = ?
+                  OR (venta_id IS NULL AND tipo = 'entrada' AND motivo = ?)
+               ORDER BY id DESC`
+            )
+            .all(id, `Anulación ${venta.numero_ticket}`)
+        : db
+            .prepare(
+              `SELECT id, producto_id, tipo, cantidad
+               FROM inventario_movimientos
+               WHERE venta_id = ?
+               ORDER BY id DESC`
+            )
+            .all(id)
+
+    if (movimientos.length > 0) {
+      const desplazarSaldo = db.prepare(
+        'UPDATE inventario_movimientos SET saldo = saldo + ? WHERE producto_id = ? AND id > ?'
+      )
+      const borrarMovimiento = db.prepare('DELETE FROM inventario_movimientos WHERE id = ?')
+
+      for (const mov of movimientos) {
+        const delta = mov.tipo === 'salida' ? mov.cantidad : -mov.cantidad
+        desplazarSaldo.run(delta, mov.producto_id, mov.id)
+        borrarMovimiento.run(mov.id)
+      }
+    } else if (venta.estado === 'activa') {
+      // Caso borde: factura activa que fue reemisión (sin salida propia por venta_id).
+      const detalles = db
+        .prepare(
+          `SELECT vd.cantidad, p.producto_id
+           FROM venta_detalle vd
+           JOIN precios p ON p.id = vd.precio_id
+           WHERE vd.venta_id = ?
+           ORDER BY vd.id`
+        )
+        .all(id)
+
+      const saldoActualStmt = db.prepare(
+        'SELECT saldo FROM inventario_movimientos WHERE producto_id = ? ORDER BY creado_en DESC, id DESC LIMIT 1'
+      )
+      const insertarEntrada = db.prepare(
+        `INSERT INTO inventario_movimientos (producto_id, tipo, cantidad, saldo, motivo, usuario_id)
+         VALUES (?, 'entrada', ?, ?, ?, ?)`
+      )
+      const actorId = usuarioId ?? venta.usuario_id
+
+      for (const det of detalles) {
+        const filaSaldo = saldoActualStmt.get(det.producto_id)
+        const nuevoSaldo = (filaSaldo ? filaSaldo.saldo : 0) + det.cantidad
+        insertarEntrada.run(
+          det.producto_id,
+          det.cantidad,
+          nuevoSaldo,
+          `Devolución eliminación factura ${venta.numero_ticket}`,
+          actorId
+        )
+      }
+    }
+
+    db.prepare('UPDATE ventas SET reemplaza_venta_id = NULL WHERE reemplaza_venta_id = ?').run(id)
+    db.prepare('DELETE FROM venta_detalle WHERE venta_id = ?').run(id)
+    db.prepare('DELETE FROM ventas WHERE id = ?').run(id)
+
+    return { id, numero_ticket: venta.numero_ticket }
+  })
+
+  return eliminarEnTransaccion()
 }

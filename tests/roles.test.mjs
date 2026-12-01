@@ -65,10 +65,11 @@ test('vendedor: vende y consulta, pero no gestiona productos, inventario, usuari
   for (const p of ['ventas.crear', 'clientes.gestionar', 'reportes.ver']) assert.equal(puede('vendedor', p), true, p)
 })
 
-test('administrador y Admin de Sistema tienen todos los permisos', () => {
+test('Admin de Sistema tiene todos los permisos; administrador todos salvo los exclusivos de sistema', () => {
+  const exclusivosSistema = new Set(['ventas.eliminar'])
   for (const p of Object.keys(PERMISOS)) {
-    assert.equal(puede('administrador', p), true, p)
     assert.equal(puede('sistema', p), true, p)
+    assert.equal(puede('administrador', p), !exclusivosSistema.has(p), p)
   }
   assert.equal(puede(undefined, 'ventas.crear'), false)
   assert.throws(() => puede('administrador', 'no.existe'), /desconocido/)

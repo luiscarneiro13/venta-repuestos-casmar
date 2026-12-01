@@ -5,7 +5,7 @@ import { BrowserWindow } from './electron-safe.js'
 // las vistas se recarguen en vivo. Los eventos son por GRUPO (no por canal):
 // la vista se suscribe al grupo que le afecta ('ventas', 'catalogo', ...).
 const GRUPOS = {
-  ventas: ['ventas:crear', 'ventas:anular', 'ventas:reemitirFactura'],
+  ventas: ['ventas:crear', 'ventas:anular', 'ventas:reemitirFactura', 'ventas:asignarControl'],
   inventario: ['inventario:registrarEntrada', 'inventario:registrarAjusteSalida', 'inventario:editarMovimiento', 'inventario:anularMovimiento'],
   catalogo: [
     'productos:crear', 'productos:actualizar', 'productos:eliminar', 'productos:reactivar',
@@ -21,8 +21,8 @@ const GRUPOS = {
   tasas: ['tasas:registrar'],
   caja: ['caja:abrirDelDia', 'caja:cerrar'],
   config: ['configuracion:guardarIva', 'configuracion:guardarCorrelativos'],
-  // 'todo' avisa que cambió TODO (reinicio de BD): cualquier vista recarga.
-  todo: ['sistema:reiniciarBaseDatos']
+  // 'todo' avisa que cambió TODO (reinicio de BD / borrado definitivo): cualquier vista recarga.
+  todo: ['sistema:reiniciarBaseDatos', 'ventas:eliminar']
 }
 
 const EVENTO_POR_CANAL = new Map()

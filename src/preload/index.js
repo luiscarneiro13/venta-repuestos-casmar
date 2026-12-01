@@ -78,8 +78,10 @@ const api = {
     crear: (venta) => ipcRenderer.invoke('ventas:crear', venta),
     detalle: (id) => ipcRenderer.invoke('ventas:detalle', id),
     anular: (id, motivo, usuarioId) => ipcRenderer.invoke('ventas:anular', id, motivo, usuarioId),
+    eliminar: (id) => ipcRenderer.invoke('ventas:eliminar', id),
     siguienteCorrelativo: (tipoDocumento) => ipcRenderer.invoke('ventas:siguienteCorrelativo', tipoDocumento),
     siguienteControl: () => ipcRenderer.invoke('ventas:siguienteControl'),
+    asignarControl: (ventaId, numeroControl) => ipcRenderer.invoke('ventas:asignarControl', ventaId, numeroControl),
     reemitirFactura: (datos) => ipcRenderer.invoke('ventas:reemitirFactura', datos)
   },
   presupuestos: {

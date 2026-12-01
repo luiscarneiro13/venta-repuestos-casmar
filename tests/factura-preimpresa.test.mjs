@@ -9,10 +9,12 @@ import { registrarTasa } from '../src/main/services/tasas.service.js'
 import { registrarEntrada } from '../src/main/services/inventario.service.js'
 import { crearCliente } from '../src/main/services/clientes.service.js'
 import * as ventasService from '../src/main/services/ventas.service.js'
+import * as configuracionService from '../src/main/services/configuracion.service.js'
 import { listarPreciosPorProducto } from '../src/main/services/precios.service.js'
 import * as ventasRepo from '../src/main/repositories/ventas.repo.js'
 import * as inventarioRepo from '../src/main/repositories/inventario.repo.js'
 import { MAX_ITEMS_FACTURA } from '../src/shared/venta.calculo.js'
+import { puede } from '../src/shared/permisos.js'
 
 let db = null
 afterEach(() => {
@@ -344,4 +346,147 @@ test('reiniciarBaseDeDatos limpia correlativo_control_siguiente y obtenerSiguien
   )
   assert.equal(ventasService.obtenerSiguienteControl(), '00-000001')
   assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0001')
+})
+
+test('eliminarFactura activa: borra factura y detalle, devuelve stock exacto y no deja movimientos huérfanos', () => {
+  const { usuarioId, clienteId, productos } = prepararBase({ stockInicial: 50 })
+  const { productoId, precio } = productos[0]
+
+  const factura = ventasService.crearVenta({
+    clienteId,
+    usuarioId,
+    tipoDocumento: 'factura',
+    items: [{ precioId: precio.id, cantidad: 2 }]
+  })
+
+  assert.equal(inventarioRepo.saldoActual(productoId), 48, 'stock debe bajar de 50 a 48')
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM inventario_movimientos WHERE venta_id = ?').get(factura.id).n,
+    1
+  )
+
+  ventasService.eliminarFactura(factura.id)
+
+  assert.equal(ventasRepo.buscarPorId(factura.id), undefined, 'la factura debe desaparecer de ventas')
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM venta_detalle WHERE venta_id = ?').get(factura.id).n,
+    0,
+    'venta_detalle debe quedar vacío para esa factura'
+  )
+  assert.equal(inventarioRepo.saldoActual(productoId), 50, 'el stock debe volver exactamente a 50')
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM inventario_movimientos WHERE venta_id = ?').get(factura.id).n,
+    0,
+    'no debe quedar movimiento huérfano en inventario_movimientos'
+  )
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM inventario_movimientos WHERE producto_id = ?').get(productoId).n,
+    1,
+    'solo debe permanecer la entrada inicial de inventario'
+  )
+})
+
+test('eliminarFactura ya anulada: desaparece por completo y el stock sigue exactamente en 50 sin devolución doble', () => {
+  const { usuarioId, clienteId, productos } = prepararBase({ stockInicial: 50 })
+  const { productoId, precio } = productos[0]
+
+  const factura = ventasService.crearVenta({
+    clienteId,
+    usuarioId,
+    tipoDocumento: 'factura',
+    items: [{ precioId: precio.id, cantidad: 2 }]
+  })
+  assert.equal(inventarioRepo.saldoActual(productoId), 48, 'stock baja de 50 a 48')
+
+  ventasService.anularVenta(factura.id, 'Cancelada por cliente', usuarioId)
+  assert.equal(inventarioRepo.saldoActual(productoId), 50, 'anular devuelve stock de 48 a 50')
+
+  ventasService.eliminarFactura(factura.id)
+
+  assert.equal(ventasRepo.buscarPorId(factura.id), undefined, 'la factura anulada debe desaparecer')
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM venta_detalle WHERE venta_id = ?').get(factura.id).n,
+    0,
+    'venta_detalle debe desaparecer'
+  )
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS n FROM inventario_movimientos WHERE venta_id = ?').get(factura.id).n,
+    0,
+    'no debe quedar movimiento de salida huérfano'
+  )
+  assert.equal(
+    db
+      .prepare('SELECT COUNT(*) AS n FROM inventario_movimientos WHERE motivo = ?')
+      .get(`Anulación ${factura.numero_ticket}`).n,
+    0,
+    'no debe quedar movimiento de anulación huérfano'
+  )
+  assert.equal(inventarioRepo.saldoActual(productoId), 50, 'el stock debe seguir exactamente en 50')
+})
+
+test('eliminar todas las facturas de prueba y reiniciar correlativo a 1: siguientes facturas salen 0001/00-000001 y 0002/00-000002', () => {
+  const { usuarioId, clienteId, productos } = prepararBase({ stockInicial: 50 })
+  const { precio } = productos[0]
+
+  const f1 = ventasService.crearVenta({
+    clienteId,
+    usuarioId,
+    tipoDocumento: 'factura',
+    items: [{ precioId: precio.id, cantidad: 1 }]
+  })
+  const f2 = ventasService.crearVenta({
+    clienteId,
+    usuarioId,
+    tipoDocumento: 'factura',
+    items: [{ precioId: precio.id, cantidad: 1 }]
+  })
+  assert.equal(f1.numero_ticket, '0001')
+  assert.equal(f2.numero_ticket, '0002')
+
+  ventasService.eliminarFactura(f1.id)
+  ventasService.eliminarFactura(f2.id)
+
+  configuracionService.guardarCorrelativos({ factura: 1 })
+
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0001')
+  assert.equal(ventasService.obtenerSiguienteControl(), '00-000001')
+
+  const nueva1 = ventasService.crearVenta({
+    clienteId,
+    usuarioId,
+    tipoDocumento: 'factura',
+    items: [{ precioId: precio.id, cantidad: 1 }]
+  })
+  const nueva2 = ventasService.crearVenta({
+    clienteId,
+    usuarioId,
+    tipoDocumento: 'factura',
+    items: [{ precioId: precio.id, cantidad: 1 }]
+  })
+
+  assert.equal(nueva1.numero_ticket, '0001')
+  assert.equal(nueva1.numero_control, '00-000001')
+  assert.equal(nueva2.numero_ticket, '0002')
+  assert.equal(nueva2.numero_control, '00-000002')
+})
+
+test('restricciones de eliminación definitiva: rechaza nota_entrega y permiso ventas.eliminar exclusivo de sistema', () => {
+  const { usuarioId, clienteId, productos } = prepararBase({ stockInicial: 50 })
+  const { precio } = productos[0]
+
+  const nota = ventasService.crearVenta({
+    clienteId,
+    usuarioId,
+    tipoDocumento: 'nota_entrega',
+    items: [{ precioId: precio.id, cantidad: 1 }]
+  })
+
+  assert.throws(
+    () => ventasService.eliminarFactura(nota.id),
+    /Solo se pueden eliminar facturas/
+  )
+
+  assert.equal(puede('sistema', 'ventas.eliminar'), true)
+  assert.equal(puede('administrador', 'ventas.eliminar'), false)
+  assert.equal(puede('vendedor', 'ventas.eliminar'), false)
 })

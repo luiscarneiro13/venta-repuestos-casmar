@@ -28,6 +28,10 @@ export function obtenerSiguienteControl() {
   return ventasRepo.siguienteNumeroControl()
 }
 
+export function asignarNumeroControl(ventaId, numeroControl) {
+  return ventasRepo.asignarNumeroControl(ventaId, numeroControl)
+}
+
 export function reemitirFactura({ ventaId, nuevoNumeroTicket, nuevoNumeroControl = null, motivo = '', usuarioId = null } = {}) {
   const ventaOriginal = ventasRepo.buscarPorId(ventaId)
   if (!ventaOriginal) {
@@ -119,6 +123,11 @@ export function anularVenta(id, motivo, usuarioId) {
   }
 
   return ventaActualizada
+}
+
+export function eliminarFactura(id) {
+  const usuarioId = actorActual()?.id ?? null
+  return ventasRepo.eliminarDefinitiva(id, usuarioId)
 }
 
 // Las tasas vigentes se leen de la BD (última de tasas_cambio), no vienen del

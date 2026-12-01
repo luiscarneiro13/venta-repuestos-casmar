@@ -125,9 +125,11 @@ const CSS = `
 `
 
 // Plantilla para factura preimpresa en forma libre (216 × 155 mm):
-// respeta 38 mm de encabezado preimpreso y 25 mm de pie preimpreso.
+// se declara @page Letter portrait (vertical) para evitar que Windows/Chromium
+// rote la hoja 90° al ver ancho > alto; el área impresa vive en los 155 mm
+// superiores respetando 38 mm de encabezado y 25 mm de pie preimpresos.
 const CSS_FACTURA_PREIMPRESA = `
-  @page { size: 216mm 155mm; margin: 0 }
+  @page { size: Letter portrait; margin: 0 }
   * { box-sizing: border-box }
   body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; color: #111; font-size: 10.5px }
   .hoja {
@@ -440,7 +442,7 @@ export async function enviarDocumentoAImpresora({ html, nombreImpresora, documen
         {
           silent: true,
           printBackground: true,
-          preferCSSPageSize: true,
+          landscape: false,
           deviceName: nombreImpresora,
           pageSize: 'Letter',
           margins: { marginType: 'none' },
@@ -478,8 +480,8 @@ export async function descargarPdfDocumentoVenta(datos) {
     await ventana.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
     const buffer = await ventana.webContents.printToPDF({
       pageSize: 'Letter',
+      landscape: false,
       printBackground: true,
-      preferCSSPageSize: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 }
     })
     writeFileSync(filePath, buffer)

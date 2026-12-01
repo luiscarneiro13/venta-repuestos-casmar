@@ -136,6 +136,14 @@
               >
                 🗑
               </button>
+              <button
+                v-if="v.tipo_documento !== 'nota_entrega' && puedeEliminar"
+                class="icon-btn icon-btn-danger"
+                title="Eliminar factura definitivamente (Super Admin)"
+                @click="pedirEliminar(v)"
+              >
+                ✕
+              </button>
             </td>
           </tr>
           <tr v-if="!cargando && ventas.length === 0">
@@ -283,6 +291,63 @@
       @cancel="confirmarAnular.abierto = false"
     />
 
+    <BaseModal
+      v-if="confirmarEliminar.abierto"
+      title="Eliminar factura definitivamente"
+      @close="!confirmarEliminar.eliminando && (confirmarEliminar.abierto = false)"
+    >
+      <p style="margin: 0; font-size: 12.5px; color: var(--text-primary); line-height: 1.5">
+        ¿Eliminar por completo la factura <strong>{{ confirmarEliminar.venta?.numero_ticket }}</strong>?
+        Desaparecerá del sistema, sus productos volverán al inventario (si estaba activa) y esta acción no se puede deshacer.
+      </p>
+      <p v-if="confirmarEliminar.error" class="warning-box" style="margin-top: 10px">{{ confirmarEliminar.error }}</p>
+      <template #footer>
+        <button
+          class="btn btn-outline"
+          type="button"
+          :disabled="confirmarEliminar.eliminando"
+          @click="confirmarEliminar.abierto = false"
+        >
+          Cancelar
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="confirmarEliminar.eliminando"
+          @click="ejecutarEliminacion"
+        >
+          {{ confirmarEliminar.eliminando ? 'Eliminando…' : 'Sí, eliminar' }}
+        </button>
+      </template>
+    </BaseModal>
+
+    <BaseModal v-if="modalControlPdf.abierto" title="Número de control requerido" @close="modalControlPdf.abierto = false">
+      <p class="muted" style="margin-top: 0">
+        La factura <strong>{{ modalControlPdf.venta?.numero_ticket }}</strong> aún no tiene número de control registrado.
+        Indícalo antes de generar el PDF.
+      </p>
+      <div class="login-field" style="margin-bottom: 0">
+        <label class="field-label" for="pdf-nro-control">Nro. Control</label>
+        <input
+          id="pdf-nro-control"
+          v-model="modalControlPdf.numeroControl"
+          class="input num"
+          placeholder="00-000001"
+          :disabled="modalControlPdf.guardando"
+          @keyup.enter="confirmarControlYDescargarPdf"
+        />
+      </div>
+      <p v-if="modalControlPdf.error" class="warning-box" style="margin-top: 10px">{{ modalControlPdf.error }}</p>
+      <template #footer>
+        <button class="btn btn-outline" type="button" :disabled="modalControlPdf.guardando" @click="modalControlPdf.abierto = false">
+          Cancelar
+        </button>
+        <button class="btn btn-primary" type="button" :disabled="modalControlPdf.guardando" @click="confirmarControlYDescargarPdf">
+          {{ modalControlPdf.guardando ? 'Guardando…' : 'Guardar y descargar PDF' }}
+        </button>
+      </template>
+    </BaseModal>
+
     <BaseModal v-if="modalAnular.abierto" title="Motivo de anulación" @close="modalAnular.abierto = false">
       <p class="muted">
         Se anulará el ticket <strong>{{ modalAnular.venta?.numero_ticket }}</strong>. Indica el motivo de la anulación.
@@ -422,6 +487,8 @@ const unidadesPeriodo = computed(() => datosGrafico.value.reduce((s, d) => s + d
 
 // Anular devuelve stock y saca la venta de los totales: solo administradores.
 const puedeAnular = computed(() => puedeHacer('ventas.anular'))
+// Borrado definitivo de facturas: exclusivo del Admin de Sistema (Super Admin).
+const puedeEliminar = computed(() => puedeHacer('ventas.eliminar'))
 const modalVer = reactive({
   abierto: false,
   cargando: false,
@@ -481,6 +548,34 @@ async function verVenta(venta) {
 //   2. BaseModal pide el motivo y ejecuta la anulación.
 const confirmarAnular = reactive({ abierto: false, venta: null })
 const modalAnular = reactive({ abierto: false, venta: null, motivo: '', guardando: false, error: '' })
+const confirmarEliminar = reactive({ abierto: false, venta: null, eliminando: false, error: '' })
+
+function pedirEliminar(venta) {
+  confirmarEliminar.abierto = true
+  confirmarEliminar.venta = venta
+  confirmarEliminar.error = ''
+}
+
+async function ejecutarEliminacion() {
+  const venta = confirmarEliminar.venta
+  if (!venta || confirmarEliminar.eliminando) return
+  confirmarEliminar.eliminando = true
+  confirmarEliminar.error = ''
+  error.value = ''
+  try {
+    if (typeof window.api?.ventas?.eliminar !== 'function') {
+      throw new Error('Reinicia la aplicación para cargar el canal de eliminación de facturas.')
+    }
+    await window.api.ventas.eliminar(venta.id)
+    confirmarEliminar.abierto = false
+    confirmarEliminar.venta = null
+    await cargarVentas()
+  } catch (e) {
+    confirmarEliminar.error = mensajeError(e)
+  } finally {
+    confirmarEliminar.eliminando = false
+  }
+}
 
 function pedirAnular(venta) {
   confirmarAnular.abierto = true
@@ -596,12 +691,51 @@ async function reimprimirVenta() {
   }
 }
 
+const modalControlPdf = reactive({
+  abierto: false,
+  venta: null,
+  numeroControl: '',
+  guardando: false,
+  error: ''
+})
+
 async function descargarPdfVenta(ventaId) {
   error.value = ''
+  const venta = ventas.value.find((v) => v.id === ventaId) || (modalVer.venta?.id === ventaId ? modalVer.venta : null)
+  if (venta && venta.tipo_documento !== 'nota_entrega' && !String(venta.numero_control || '').trim()) {
+    modalControlPdf.venta = venta
+    modalControlPdf.numeroControl = controlDesdeTicket(venta)
+    modalControlPdf.error = ''
+    modalControlPdf.guardando = false
+    modalControlPdf.abierto = true
+    return
+  }
   try {
     await window.api.impresora.descargarPdfVenta(ventaId)
   } catch (e) {
     error.value = mensajeError(e)
+  }
+}
+
+async function confirmarControlYDescargarPdf() {
+  if (!modalControlPdf.venta) return
+  const ctrl = String(modalControlPdf.numeroControl || '').trim()
+  if (!ctrl) {
+    modalControlPdf.error = 'Indica un número de control antes de descargar el PDF.'
+    return
+  }
+  modalControlPdf.guardando = true
+  modalControlPdf.error = ''
+  try {
+    await window.api.ventas.asignarControl(modalControlPdf.venta.id, ctrl)
+    const ventaId = modalControlPdf.venta.id
+    modalControlPdf.abierto = false
+    await cargarVentas()
+    await window.api.impresora.descargarPdfVenta(ventaId)
+  } catch (e) {
+    modalControlPdf.error = mensajeError(e)
+  } finally {
+    modalControlPdf.guardando = false
   }
 }
 

@@ -36,6 +36,12 @@
             placeholder="Todas las categorías"
           />
         </div>
+        <select v-model="stockFiltro" class="input" style="max-width: 220px" aria-label="Filtrar por stock">
+          <option value="">Todo el stock</option>
+          <option value="bajo_minimo">Por debajo del mínimo</option>
+          <option value="en_minimo">En el mínimo</option>
+          <option value="en_cero">En cero inventario</option>
+        </select>
       </div>
       <label class="muted ver-inactivos">
         <input v-model="mostrarInactivos" type="checkbox" @change="cargarTodo" />
@@ -373,6 +379,7 @@ const normalizar = (t) =>
 // la que el producto ya tenía; el filtro ofrece todas.
 const categorias = ref([])
 const categoriaFiltro = ref(null)
+const stockFiltro = ref('')
 const SIN_CATEGORIA = 0
 const opcionesCategoriaFiltro = computed(() => [
   { value: SIN_CATEGORIA, label: 'Sin categoría' },
@@ -389,6 +396,11 @@ const productosFiltrados = computed(() => {
   return productos.value.filter((p) => {
     if (categoriaFiltro.value === SIN_CATEGORIA && p.categoria_id != null) return false
     if (categoriaFiltro.value && p.categoria_id !== categoriaFiltro.value) return false
+    const stock = Number(p.stock) || 0
+    const minimo = Number(p.stock_minimo) || 0
+    if (stockFiltro.value === 'bajo_minimo' && !(minimo > 0 && stock < minimo)) return false
+    if (stockFiltro.value === 'en_minimo' && !(minimo > 0 && stock === minimo)) return false
+    if (stockFiltro.value === 'en_cero' && !(stock <= 0)) return false
     if (!palabras.length) return true
     const texto = normalizar(
       `${p.nombre} ${p.codigo || ''} ${p.codigo_barras || ''} ${p.marca || ''} ${p.ubicacion || ''} ${p.categoria_nombre || ''} ${p.descripcion || ''}`

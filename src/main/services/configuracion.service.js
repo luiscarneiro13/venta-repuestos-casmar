@@ -104,6 +104,9 @@ export function guardarCorrelativos(datos = {}) {
       throw new Error(`El correlativo ${formato} ya fue usado en ${def.articulo} ${def.etiqueta} existente.`)
     }
     pares.push([def.clave, String(n)])
+    if (def.campo === 'factura') {
+      pares.push(['correlativo_control_siguiente', '00-' + String(n).padStart(6, '0')])
+    }
   }
 
   if (pares.length === 0) {

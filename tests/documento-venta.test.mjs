@@ -73,10 +73,12 @@ test('factura preimpresa (forma libre 216x155mm): montos guardados en Bs, sin me
 
   const html = construirDocumentoVenta({ venta, items, negocio, copia: 'original' })
 
-  assert.ok(html.includes('216mm 155mm'), 'tamaño de página preimpresa 216mm 155mm')
+  assert.ok(html.includes('size: Letter portrait'), 'impresión en vertical (portrait) para no rotar la hoja')
+  assert.ok(html.includes('width: 216mm'), 'ancho de hoja 216 mm')
+  assert.ok(html.includes('height: 155mm'), 'alto de forma libre 155 mm')
   assert.ok(html.includes('padding: 38mm 12mm 25mm 12mm'), 'padding reservado para encabezado y pie preimpresos')
   assert.ok(html.includes('pagina-factura-preimpresa'), 'body marcado como factura preimpresa')
-  assert.equal(venta.numero_ticket, '0001', 'correlativo de factura sin prefijo T-')
+  assert.equal(venta.numero_ticket, '0015', 'correlativo de factura coincide con el número de control')
   assert.equal(venta.numero_control, '00-000015', 'número de control guardado en la venta')
   assert.ok(
     html.includes(`<div class="doc-titulo">FACTURA ${venta.numero_ticket}</div>`),

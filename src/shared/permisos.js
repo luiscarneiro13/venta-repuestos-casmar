@@ -29,6 +29,8 @@ export const PERMISOS = {
   // IVA, impresora, borrar ventas, backup.
   'configuracion.gestionar': ADMINS,
   'ventas.anular': ADMINS,
+  // Exclusivo del Admin de Sistema (super admin): borrado definitivo de facturas.
+  'ventas.eliminar': ['sistema'],
   // Lo operativo del día a día, para todos.
   'ventas.crear': TODOS,
   'clientes.gestionar': TODOS,
