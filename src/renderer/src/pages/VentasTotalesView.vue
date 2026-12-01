@@ -11,18 +11,44 @@
         <h1>Ventas totales</h1>
         <p>Historial de ventas, con filtros por fecha. Muestra los últimos 30 días por defecto.</p>
       </div>
-      <button class="btn btn-outline" :disabled="ventas.length === 0" @click="exportarExcel">Exportar a Excel</button>
+      <button class="btn btn-outline" :disabled="ventasFiltradas.length === 0" @click="exportarExcel">Exportar a Excel</button>
     </div>
 
     <div class="card" style="padding: 14px 16px; margin-bottom: 16px">
-      <div class="filters" style="align-items: flex-end">
-        <div class="login-field" style="margin-bottom: 0">
-          <label class="field-label">Desde</label>
-          <input v-model="filtros.desde" class="input" type="date" @change="cargarVentas" />
+      <div class="filters" style="align-items: flex-end; flex-wrap: wrap">
+        <div class="login-field" style="margin-bottom: 0; flex: 1; min-width: 240px">
+          <label class="field-label" for="ventas-totales-buscar">Buscar</label>
+          <input
+            id="ventas-totales-buscar"
+            v-model="filtros.buscar"
+            class="input"
+            type="text"
+            placeholder="Buscar por control, factura, cliente o usuario…"
+          />
         </div>
         <div class="login-field" style="margin-bottom: 0">
-          <label class="field-label">Hasta</label>
-          <input v-model="filtros.hasta" class="input" type="date" @change="cargarVentas" />
+          <label class="field-label" for="ventas-totales-desde">Desde</label>
+          <input id="ventas-totales-desde" v-model="filtros.desde" class="input" type="date" @change="cargarVentas" />
+        </div>
+        <div class="login-field" style="margin-bottom: 0">
+          <label class="field-label" for="ventas-totales-hasta">Hasta</label>
+          <input id="ventas-totales-hasta" v-model="filtros.hasta" class="input" type="date" @change="cargarVentas" />
+        </div>
+        <div class="login-field" style="margin-bottom: 0; min-width: 170px">
+          <label class="field-label" for="ventas-totales-estado">Estado</label>
+          <select id="ventas-totales-estado" v-model="filtros.estado" class="input">
+            <option value="">Todos los estados</option>
+            <option value="activa">Activa</option>
+            <option value="anulada">Anulada</option>
+          </select>
+        </div>
+        <div class="login-field" style="margin-bottom: 0; min-width: 185px">
+          <label class="field-label" for="ventas-totales-documento">Documento</label>
+          <select id="ventas-totales-documento" v-model="filtros.documento" class="input">
+            <option value="">Todos los documentos</option>
+            <option value="factura">Factura</option>
+            <option value="nota_entrega">Nota de entrega</option>
+          </select>
         </div>
         <button class="btn btn-primary" type="button" @click="cargarVentas">Aplicar filtros</button>
         <button class="btn btn-outline" type="button" @click="limpiarFiltros">Limpiar filtros</button>
@@ -76,7 +102,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="v in ventas" :key="v.id">
+          <tr v-for="v in ventasFiltradas" :key="v.id">
             <td class="num">{{ v.numero_ticket }}</td>
             <td class="num muted">{{ v.numero_control || '—' }}</td>
             <td>
@@ -114,6 +140,9 @@
           </tr>
           <tr v-if="!cargando && ventas.length === 0">
             <td colspan="11" class="muted">No hay ventas para los filtros seleccionados.</td>
+          </tr>
+          <tr v-else-if="!cargando && ventasFiltradas.length === 0">
+            <td colspan="11" class="muted">No hay ventas que coincidan con los filtros.</td>
           </tr>
         </tbody>
       </table>
@@ -297,11 +326,41 @@ const hoy = new Date()
 const hace30Dias = new Date()
 hace30Dias.setDate(hace30Dias.getDate() - 30)
 
-const filtros = reactive({ desde: fechaISO(hace30Dias), hasta: fechaISO(hoy) })
+const filtros = reactive({
+  desde: fechaISO(hace30Dias),
+  hasta: fechaISO(hoy),
+  buscar: '',
+  estado: '',
+  documento: ''
+})
 
 const ventas = ref([])
 const cargando = ref(true)
 const error = ref('')
+
+function normalizarTexto(valor) {
+  return String(valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+const ventasFiltradas = computed(() => {
+  const q = normalizarTexto(filtros.buscar)
+  return ventas.value.filter((v) => {
+    if (filtros.estado && v.estado !== filtros.estado) return false
+    if (filtros.documento) {
+      const doc = v.tipo_documento === 'nota_entrega' ? 'nota_entrega' : 'factura'
+      if (doc !== filtros.documento) return false
+    }
+    if (q) {
+      const campos = [v.numero_control, v.numero_ticket, v.cliente_nombre, v.usuario_nombre]
+      if (!campos.some((c) => normalizarTexto(c).includes(q))) return false
+    }
+    return true
+  })
+})
 
 const periodoGrafico = ref('mes')
 const opcionesPeriodo = [
@@ -341,6 +400,9 @@ async function cargarVentas() {
 function limpiarFiltros() {
   filtros.desde = ''
   filtros.hasta = ''
+  filtros.buscar = ''
+  filtros.estado = ''
+  filtros.documento = ''
   cargarVentas()
 }
 
@@ -461,7 +523,7 @@ const etiquetaDocumento = (v) => (v?.tipo_documento === 'nota_entrega' ? 'Nota d
 
 function exportarExcel() {
   const encabezados = ['Ticket', 'Nro. Control', 'Documento', 'Cliente', 'Usuario', 'Total USD', 'Total Bs', 'Tasa', 'Fecha/hora', 'Estado']
-  const filas = ventas.value.map((v) => [
+  const filas = ventasFiltradas.value.map((v) => [
     v.numero_ticket,
     v.numero_control || '',
     etiquetaDocumento(v),

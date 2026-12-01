@@ -12,7 +12,7 @@
         <p>Resumen del turno de hoy.</p>
       </div>
       <div style="display: flex; gap: 10px">
-        <button class="btn btn-outline" :disabled="ventas.length === 0" @click="exportarExcel">
+        <button class="btn btn-outline" :disabled="ventasFiltradas.length === 0" @click="exportarExcel">
           Exportar a Excel
         </button>
         <button class="btn btn-primary" :disabled="!cajaObjetivo" @click="abrirCierre">Cerrar caja del día</button>
@@ -31,6 +31,40 @@
       <KpiCard lbl="Tasa BCV (USD)" :val="formatMontoBs(tasasDelDia.bcv)" sub="Bs por dólar · hoy" />
       <KpiCard lbl="Tasa USDT" :val="formatMontoBs(tasasDelDia.usdt)" sub="Bs por USDT · hoy" />
       <KpiCard lbl="Unidades" :val="String(unidadesHoy)" sub="Vendidas hoy" />
+    </div>
+
+    <div class="card" style="padding: 14px 16px; margin-bottom: 16px">
+      <div class="filters" style="align-items: flex-end; flex-wrap: wrap">
+        <div class="login-field" style="margin-bottom: 0; flex: 1; min-width: 240px">
+          <label class="field-label" for="ventas-dia-buscar">Buscar</label>
+          <input
+            id="ventas-dia-buscar"
+            v-model="filtros.buscar"
+            class="input"
+            type="text"
+            placeholder="Buscar por control, factura, cliente o usuario…"
+          />
+        </div>
+        <div class="login-field" style="margin-bottom: 0; min-width: 170px">
+          <label class="field-label" for="ventas-dia-estado">Estado</label>
+          <select id="ventas-dia-estado" v-model="filtros.estado" class="input">
+            <option value="">Todos los estados</option>
+            <option value="activa">Activa</option>
+            <option value="anulada">Anulada</option>
+          </select>
+        </div>
+        <div class="login-field" style="margin-bottom: 0; min-width: 185px">
+          <label class="field-label" for="ventas-dia-documento">Documento</label>
+          <select id="ventas-dia-documento" v-model="filtros.documento" class="input">
+            <option value="">Todos los documentos</option>
+            <option value="factura">Factura</option>
+            <option value="nota_entrega">Nota de entrega</option>
+          </select>
+        </div>
+        <button v-if="hayFiltrosActivos" class="btn btn-outline" type="button" @click="limpiarFiltros">
+          Limpiar filtros
+        </button>
+      </div>
     </div>
 
     <div class="card">
@@ -52,7 +86,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="v in ventas" :key="v.id">
+          <tr v-for="v in ventasFiltradas" :key="v.id">
             <td class="num">{{ v.numero_ticket }}</td>
             <td class="num muted">{{ v.numero_control || '—' }}</td>
             <td>
@@ -84,6 +118,9 @@
           </tr>
           <tr v-if="!cargando && ventas.length === 0">
             <td colspan="12" class="muted">Todavía no hay ventas registradas hoy.</td>
+          </tr>
+          <tr v-else-if="!cargando && ventasFiltradas.length === 0">
+            <td colspan="12" class="muted">No hay ventas que coincidan con los filtros.</td>
           </tr>
         </tbody>
       </table>
@@ -307,6 +344,41 @@ const ventas = ref([])
 const unidadesHoy = ref(0)
 const cargando = ref(true)
 const error = ref('')
+const filtros = reactive({ buscar: '', estado: '', documento: '' })
+
+function normalizarTexto(valor) {
+  return String(valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+const hayFiltrosActivos = computed(
+  () => filtros.buscar.trim() !== '' || filtros.estado !== '' || filtros.documento !== ''
+)
+
+const ventasFiltradas = computed(() => {
+  const q = normalizarTexto(filtros.buscar)
+  return ventas.value.filter((v) => {
+    if (filtros.estado && v.estado !== filtros.estado) return false
+    if (filtros.documento) {
+      const doc = v.tipo_documento === 'nota_entrega' ? 'nota_entrega' : 'factura'
+      if (doc !== filtros.documento) return false
+    }
+    if (q) {
+      const campos = [v.numero_control, v.numero_ticket, v.cliente_nombre, v.usuario_nombre]
+      if (!campos.some((c) => normalizarTexto(c).includes(q))) return false
+    }
+    return true
+  })
+})
+
+function limpiarFiltros() {
+  filtros.buscar = ''
+  filtros.estado = ''
+  filtros.documento = ''
+}
 // Tasas registradas hoy en la BD (las mismas que imprime el reporte diario);
 // si hoy no se registró ninguna, las vigentes de la sesión.
 const tasasDelDia = reactive({ bcv: null, usdt: null })
@@ -627,7 +699,7 @@ const etiquetaDocumento = (v) => (v?.tipo_documento === 'nota_entrega' ? 'Nota d
 
 function exportarExcel() {
   const encabezados = ['Ticket', 'Nro. Control', 'Documento', 'Cliente', 'Usuario', 'Unidades', 'Total USD', 'Total Bs', 'IVA Bs', 'Tasa BCV (USD)', 'Fecha/hora', 'Estado']
-  const filas = ventas.value.map((v) => [
+  const filas = ventasFiltradas.value.map((v) => [
     v.numero_ticket,
     v.numero_control || '',
     etiquetaDocumento(v),
