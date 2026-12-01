@@ -371,6 +371,16 @@
       </template>
     </BaseModal>
 
+    <BaseModal v-if="modalLimiteFactura" title="Límite de productos en factura" @close="modalLimiteFactura = false">
+      <p style="margin: 0; font-size: 13px; line-height: 1.5">
+        Solo se pueden colocar <strong>{{ MAX_ITEMS_FACTURA }} productos</strong> en la factura
+        (actualmente tienes <strong>{{ carrito.length }}</strong>). Por favor, quita productos del carrito antes de continuar.
+      </p>
+      <template #footer>
+        <button class="btn btn-primary" type="button" @click="modalLimiteFactura = false">Entendido</button>
+      </template>
+    </BaseModal>
+
     <BaseModal v-if="modalStock.abierto" title="Stock insuficiente" @close="aceptarStock">
       <template #icon>
         <span class="modal-icono">
@@ -564,18 +574,12 @@ const clienteActual = computed(() => clientes.value.find((c) => c.id === cliente
 // como el valor visible del input cambien juntos.
 const modalStock = reactive({ abierto: false, productoId: null, nombre: '', detalle: '', stock: 0 })
 
+const modalLimiteFactura = ref(false)
+
 function agregarSiDisponible(productoId) {
   errorVenta.value = ''
   const producto = productos.value.find((p) => p.id === productoId)
   if (!producto || Number(producto.stock) <= 0) return
-  if (
-    tipoDocumento.value === 'factura' &&
-    !carrito.some((i) => i.productoId === productoId) &&
-    carrito.length >= MAX_ITEMS_FACTURA
-  ) {
-    errorVenta.value = `Una factura preimpresa admite máximo ${MAX_ITEMS_FACTURA} productos por hoja. Emite el resto en otra factura.`
-    return
-  }
   agregarProducto(productoId)
 }
 
@@ -730,7 +734,7 @@ async function finalizarVenta() {
   faltan.producto = carrito.length === 0 || haySinPrecio.value
   if (faltan.cliente || faltan.producto) return
   if (excedeLimiteFactura.value) {
-    errorVenta.value = `Una factura preimpresa admite máximo ${MAX_ITEMS_FACTURA} productos por hoja. Quita productos o divide la venta en dos facturas.`
+    modalLimiteFactura.value = true
     return
   }
   if (tipoDocumento.value !== 'presupuesto' && hayExcesoStock.value) {

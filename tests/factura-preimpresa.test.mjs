@@ -54,44 +54,44 @@ function prepararBase({ cantidadProductos = 1, stockInicial = 50 } = {}) {
   return { usuarioId, clienteId, productos }
 }
 
-test('límite MAX_ITEMS_FACTURA (10): factura admite hasta 10, rechaza 11; nota de entrega admite 11', () => {
-  assert.equal(MAX_ITEMS_FACTURA, 10)
-  const { usuarioId, clienteId, productos } = prepararBase({ cantidadProductos: 11, stockInicial: 20 })
+test('límite MAX_ITEMS_FACTURA (12): factura admite hasta 12, rechaza 13; nota de entrega admite 13', () => {
+  assert.equal(MAX_ITEMS_FACTURA, 12)
+  const { usuarioId, clienteId, productos } = prepararBase({ cantidadProductos: 13, stockInicial: 20 })
 
-  const diezItems = productos.slice(0, 10).map((p) => ({ precioId: p.precio.id, cantidad: 1 }))
-  const onceItems = productos.map((p) => ({ precioId: p.precio.id, cantidad: 1 }))
+  const doceItems = productos.slice(0, 12).map((p) => ({ precioId: p.precio.id, cantidad: 1 }))
+  const treceItems = productos.map((p) => ({ precioId: p.precio.id, cantidad: 1 }))
 
-  // Factura con 10 ítems: OK
-  const factura10 = ventasService.crearVenta({
+  // Factura con 12 ítems: OK
+  const factura12 = ventasService.crearVenta({
     clienteId,
     usuarioId,
     tipoDocumento: 'factura',
-    items: diezItems
+    items: doceItems
   })
-  assert.equal(factura10.tipo_documento, 'factura')
-  assert.equal(ventasRepo.detalleDeVenta(factura10.id).length, 10)
+  assert.equal(factura12.tipo_documento, 'factura')
+  assert.equal(ventasRepo.detalleDeVenta(factura12.id).length, 12)
 
-  // Factura con 11 ítems: rechazada
+  // Factura con 13 ítems: rechazada
   assert.throws(
     () =>
       ventasService.crearVenta({
         clienteId,
         usuarioId,
         tipoDocumento: 'factura',
-        items: onceItems
+        items: treceItems
       }),
-    /máximo 10 productos/
+    /máximo 12 productos/
   )
 
-  // Nota de entrega con 11 ítems: OK
-  const nota11 = ventasService.crearVenta({
+  // Nota de entrega con 13 ítems: OK
+  const nota13 = ventasService.crearVenta({
     clienteId,
     usuarioId,
     tipoDocumento: 'nota_entrega',
-    items: onceItems
+    items: treceItems
   })
-  assert.equal(nota11.tipo_documento, 'nota_entrega')
-  assert.equal(ventasRepo.detalleDeVenta(nota11.id).length, 11)
+  assert.equal(nota13.tipo_documento, 'nota_entrega')
+  assert.equal(ventasRepo.detalleDeVenta(nota13.id).length, 13)
 })
 
 test('correlativo y número de control manuales: normaliza y avanza ambos sugeridos', () => {
