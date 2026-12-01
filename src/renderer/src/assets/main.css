@@ -141,6 +141,16 @@ select {
   border: 1px solid var(--primary);
   box-shadow: 0 2px 4px rgba(24, 38, 43, 0.14);
 }
+.btn-copia {
+  background: #2563eb;
+  color: #fff;
+  border: 1px solid #2563eb;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.22);
+}
+.btn-copia:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-dark);
   border-color: var(--primary-dark);

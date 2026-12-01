@@ -238,7 +238,7 @@
         </button>
         <button
           v-if="modalVer.venta && modalVer.venta.estado === 'activa'"
-          class="btn btn-primary"
+          :class="['btn', modalVer.pasoCopia ? 'btn-copia' : 'btn-primary']"
           type="button"
           :disabled="modalVer.imprimiendo"
           @click="reimprimirVenta"

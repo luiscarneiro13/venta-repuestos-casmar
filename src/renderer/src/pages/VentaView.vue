@@ -341,7 +341,7 @@
           <button class="btn btn-outline" type="button" :disabled="modalTicket.imprimiendo" @click="cerrarModalTrasVenta">
             Finalizar sin copia
           </button>
-          <button class="btn btn-primary" type="button" :disabled="modalTicket.imprimiendo" @click="imprimirYCerrar">
+          <button class="btn btn-copia" type="button" :disabled="modalTicket.imprimiendo" @click="imprimirYCerrar">
             {{ modalTicket.imprimiendo ? 'Imprimiendo copia…' : 'Imprimir Copia' }}
           </button>
         </template>
@@ -929,11 +929,12 @@ async function imprimirYCerrar() {
       }
 
       const resultado = await window.api.impresora.imprimirVenta(modalTicket.ventaId, 1, 'copia')
-      modalTicket.abierto = false
-      modalTicket.pasoCopia = false
       if (!resultado.ok) {
         mostrarErrorImpresion(resultado.error || 'No se pudo imprimir la copia')
+        return
       }
+      modalTicket.abierto = false
+      modalTicket.pasoCopia = false
       return
     }
 
