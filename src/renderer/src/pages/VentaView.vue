@@ -25,7 +25,10 @@
           <div class="cart-title">
             <h3>Ticket actual</h3>
             <div style="display: flex; align-items: center; gap: 10px">
-              <span class="muted" style="font-size: 11px">{{ carrito.length }} {{ carrito.length === 1 ? 'item' : 'items' }}</span>
+              <span class="muted" style="font-size: 11px">
+                <template v-if="tipoDocumento === 'factura'">{{ carrito.length }} / {{ MAX_ITEMS_FACTURA }} items</template>
+                <template v-else>{{ carrito.length }} {{ carrito.length === 1 ? 'item' : 'items' }}</template>
+              </span>
               <button v-if="carrito.length > 0" type="button" class="btn btn-outline" @click="limpiarTicket">
                 Vaciar ticket
               </button>
@@ -153,6 +156,9 @@
             </fieldset>
           </div>
 
+          <p v-if="excedeLimiteFactura" class="warning-box">
+            Una factura preimpresa admite máximo {{ MAX_ITEMS_FACTURA }} productos por hoja. Quita productos o divide la venta en dos facturas.
+          </p>
           <p v-if="tipoDocumento !== 'presupuesto' && hayExcesoStock" class="warning-box">
             Hay productos con más unidades que el stock disponible. Ajusta las cantidades para continuar.
           </p>
@@ -248,6 +254,16 @@
       "
       :cerrable="false"
     >
+      <div v-if="modalTicket.tipoDocumento === 'factura' && !modalTicket.ventaId" class="login-field" style="margin-bottom: 12px">
+        <label class="field-label" for="modal-nro-control">Nro. Control</label>
+        <input
+          id="modal-nro-control"
+          v-model="modalTicket.numeroControl"
+          class="input num"
+          placeholder="00-000001"
+          :disabled="modalTicket.imprimiendo"
+        />
+      </div>
       <div class="ticket">
         <img :src="logoUrl" class="ticket-logo" alt="" />
         <template v-if="modalTicket.tipoDocumento === 'presupuesto'">
@@ -260,7 +276,10 @@
         </template>
         <template v-else>
           <div class="center" style="font-weight: 700">FACTURA</div>
-          <div v-if="modalTicket.numeroTicket" class="center">{{ modalTicket.numeroTicket }}</div>
+          <div v-if="nroFacturaPreview" class="center">{{ nroFacturaPreview }}</div>
+          <div v-if="modalTicket.numeroControl" class="center muted" style="font-size: 11px">
+            Control: {{ modalTicket.numeroControl }}
+          </div>
         </template>
         <hr />
         <div class="line"><span>Cliente</span><span>{{ modalTicket.clienteNombre }}</span></div>
@@ -294,34 +313,61 @@
           <div class="line" style="font-weight: 600"><span>TOTAL</span><span>{{ montoPreview(modalTicket.totalUsd, modalTicket.totalBs) }}</span></div>
         </template>
       </div>
-      <div class="copias-fila">
+      <p v-if="modalTicket.errorModal" class="warning-box" style="margin-top: 10px">{{ modalTicket.errorModal }}</p>
+      <p
+        v-if="modalTicket.pasoCopia"
+        class="warning-box"
+        style="margin-top: 10px; background: var(--accent-light); color: var(--text-primary); border-color: var(--accent)"
+      >
+        Hoja <strong>ORIGINAL</strong> enviada. Inserta la hoja <strong>COPIA</strong> en la impresora y pulsa «Imprimir Copia».
+      </p>
+      <div v-if="modalTicket.tipoDocumento !== 'factura'" class="copias-fila">
         <span class="muted">Copias a imprimir:</span>
         <label class="copia-opcion" :class="{ activa: modalTicket.copias === 1 }">
-          <input type="radio" :value="1" v-model.number="modalTicket.copias" /> 1
+          <input type="radio" :value="1" v-model.number="modalTicket.copias" :disabled="modalTicket.imprimiendo || modalTicket.pasoCopia" /> 1
         </label>
         <label class="copia-opcion" :class="{ activa: modalTicket.copias === 2 }">
-          <input type="radio" :value="2" v-model.number="modalTicket.copias" /> 2
+          <input type="radio" :value="2" v-model.number="modalTicket.copias" :disabled="modalTicket.imprimiendo || modalTicket.pasoCopia" /> 2
         </label>
       </div>
-      <p class="muted" style="font-size: 11px; margin-top: 6px">
+      <p v-if="modalTicket.tipoDocumento === 'factura' && !modalTicket.pasoCopia" class="muted" style="font-size: 11px; margin-top: 6px">
+        Hojas preimpresas (una por una): primero imprimirás la ORIGINAL y luego la COPIA.
+      </p>
+      <p v-else-if="modalTicket.tipoDocumento !== 'factura'" class="muted" style="font-size: 11px; margin-top: 6px">
         Se imprimirá en hoja carta{{ modalTicket.copias === 2 ? ': ORIGINAL para el cliente y COPIA para la tienda' : ' una copia' }}.
       </p>
       <template #footer>
-        <button class="btn btn-outline" type="button" :disabled="modalTicket.imprimiendo" @click="corregir">
-          Corregir
-        </button>
-        <button
-          v-if="modalTicket.tipoDocumento === 'presupuesto'"
-          class="btn btn-outline"
-          type="button"
-          :disabled="modalTicket.imprimiendo"
-          @click="descargarPdfPresupuesto"
-        >
-          Descargar PDF
-        </button>
-        <button class="btn btn-primary" type="button" :disabled="modalTicket.imprimiendo" @click="imprimirYCerrar">
-          {{ modalTicket.imprimiendo ? 'Imprimiendo…' : 'Imprimir' }}
-        </button>
+        <template v-if="modalTicket.pasoCopia">
+          <button class="btn btn-outline" type="button" :disabled="modalTicket.imprimiendo" @click="cerrarModalTrasVenta">
+            Finalizar sin copia
+          </button>
+          <button class="btn btn-primary" type="button" :disabled="modalTicket.imprimiendo" @click="imprimirYCerrar">
+            {{ modalTicket.imprimiendo ? 'Imprimiendo copia…' : 'Imprimir Copia' }}
+          </button>
+        </template>
+        <template v-else>
+          <button class="btn btn-outline" type="button" :disabled="modalTicket.imprimiendo" @click="corregir">
+            Corregir
+          </button>
+          <button
+            v-if="modalTicket.tipoDocumento === 'presupuesto'"
+            class="btn btn-outline"
+            type="button"
+            :disabled="modalTicket.imprimiendo"
+            @click="descargarPdfPresupuesto"
+          >
+            Descargar PDF
+          </button>
+          <button class="btn btn-primary" type="button" :disabled="modalTicket.imprimiendo" @click="imprimirYCerrar">
+            {{
+              modalTicket.imprimiendo
+                ? 'Imprimiendo…'
+                : modalTicket.tipoDocumento === 'factura'
+                  ? 'Imprimir Original'
+                  : 'Imprimir'
+            }}
+          </button>
+        </template>
       </template>
     </BaseModal>
 
@@ -370,7 +416,7 @@ import SearchSelect from '../components/SearchSelect.vue'
 import { formatUsd, formatMontoBs } from '../composables/useFormato'
 import { mensajeError } from '../composables/useErrores'
 import { alCambiar } from '../composables/useEventos'
-import { calcularLinea, calcularLineaNota, calcularTotales } from '../../../shared/venta.calculo.js'
+import { calcularLinea, calcularLineaNota, calcularTotales, MAX_ITEMS_FACTURA } from '../../../shared/venta.calculo.js'
 import { session } from '../store/session'
 import logoUrl from '../assets/logo.png'
 import {
@@ -506,6 +552,7 @@ const carritoDetallado = computed(() =>
 
 const hayExcesoStock = computed(() => carritoDetallado.value.some((item) => item.excedeStock))
 const haySinPrecio = computed(() => carritoDetallado.value.length !== carrito.length || carritoDetallado.value.some((item) => !item.precio))
+const excedeLimiteFactura = computed(() => tipoDocumento.value === 'factura' && carrito.length > MAX_ITEMS_FACTURA)
 
 // Totales = suma de líneas (subtotal sin IVA + IVA = total), idéntico al backend.
 const totales = computed(() => calcularTotales(carritoDetallado.value.filter((i) => i.linea).map((i) => i.linea)))
@@ -518,8 +565,17 @@ const clienteActual = computed(() => clientes.value.find((c) => c.id === cliente
 const modalStock = reactive({ abierto: false, productoId: null, nombre: '', detalle: '', stock: 0 })
 
 function agregarSiDisponible(productoId) {
+  errorVenta.value = ''
   const producto = productos.value.find((p) => p.id === productoId)
   if (!producto || Number(producto.stock) <= 0) return
+  if (
+    tipoDocumento.value === 'factura' &&
+    !carrito.some((i) => i.productoId === productoId) &&
+    carrito.length >= MAX_ITEMS_FACTURA
+  ) {
+    errorVenta.value = `Una factura preimpresa admite máximo ${MAX_ITEMS_FACTURA} productos por hoja. Emite el resto en otra factura.`
+    return
+  }
   agregarProducto(productoId)
 }
 
@@ -602,9 +658,12 @@ async function guardarCliente() {
 const modalTicket = reactive({
   abierto: false,
   numeroTicket: '',
+  numeroControl: '',
   ventaId: null,
   presupuestoId: null,
   imprimiendo: false,
+  pasoCopia: false,
+  errorModal: '',
   items: [],
   subtotalBs: 0,
   subtotalUsd: 0,
@@ -634,6 +693,18 @@ const montoPreview = (usd, bs) => {
   return formatMontoBs(bs)
 }
 
+// En factura, el número mostrado en vista previa coincide en vivo con el
+// número de control ingresado (una vez guardada muestra el registrado en BD).
+const nroFacturaPreview = computed(() => {
+  if (modalTicket.ventaId) return modalTicket.numeroTicket
+  const m = String(modalTicket.numeroControl || '').trim().match(/(\d+)$/)
+  if (m) {
+    const n = Number(m[1])
+    if (Number.isInteger(n) && n >= 1) return String(n).padStart(4, '0')
+  }
+  return modalTicket.numeroTicket
+})
+
 // Modal de error de impresión: se abre encima de la vista previa con el
 // motivo del fallo, para que al cerrarlo se pueda reintentar o corregir.
 const modalErrorImpresion = reactive({ abierto: false, mensaje: '' })
@@ -658,6 +729,10 @@ async function finalizarVenta() {
   faltan.cliente = !clienteSeleccionadoId.value
   faltan.producto = carrito.length === 0 || haySinPrecio.value
   if (faltan.cliente || faltan.producto) return
+  if (excedeLimiteFactura.value) {
+    errorVenta.value = `Una factura preimpresa admite máximo ${MAX_ITEMS_FACTURA} productos por hoja. Quita productos o divide la venta en dos facturas.`
+    return
+  }
   if (tipoDocumento.value !== 'presupuesto' && hayExcesoStock.value) {
     errorVenta.value = 'Hay productos con más unidades que el stock disponible.'
     return
@@ -676,16 +751,30 @@ async function finalizarVenta() {
     errorVenta.value = 'Los precios o el stock cambiaron: revisa el ticket antes de finalizar.'
     return
   }
+  modalTicket.pasoCopia = false
+  modalTicket.errorModal = ''
+  modalTicket.numeroControl = ''
   let proximoCorrelativo = ''
+  let proximoControl = ''
   try {
-    proximoCorrelativo =
-      tipoDocumento.value === 'presupuesto'
-        ? await window.api.presupuestos.siguienteCodigo()
-        : await window.api.ventas.siguienteCorrelativo(tipoDocumento.value)
+    if (tipoDocumento.value === 'presupuesto') {
+      proximoCorrelativo = await window.api.presupuestos.siguienteCodigo()
+    } else if (tipoDocumento.value === 'factura') {
+      const [correlativo, control] = await Promise.all([
+        window.api.ventas.siguienteCorrelativo('factura'),
+        window.api.ventas.siguienteControl()
+      ])
+      proximoCorrelativo = correlativo || ''
+      proximoControl = control || ''
+    } else {
+      proximoCorrelativo = await window.api.ventas.siguienteCorrelativo(tipoDocumento.value)
+    }
   } catch {
     proximoCorrelativo = ''
+    proximoControl = ''
   }
   modalTicket.numeroTicket = proximoCorrelativo || ''
+  modalTicket.numeroControl = proximoControl || ''
   modalTicket.ventaId = null
   modalTicket.presupuestoId = null
   modalTicket.imprimiendo = false
@@ -726,6 +815,14 @@ async function finalizarVenta() {
 // Ventas del día cuando se corrija el fallo de la impresora.
 function corregir() {
   modalTicket.abierto = false
+  modalTicket.pasoCopia = false
+  modalTicket.errorModal = ''
+}
+
+function cerrarModalTrasVenta() {
+  modalTicket.abierto = false
+  modalTicket.pasoCopia = false
+  modalTicket.errorModal = ''
 }
 
 async function guardarPresupuestoDesdeTicket() {
@@ -781,6 +878,65 @@ async function imprimirYCerrar() {
       await window.api.presupuestos.imprimir(p.id, modalTicket.copias)
       return
     }
+
+    if (modalTicket.tipoDocumento === 'factura') {
+      modalTicket.errorModal = ''
+      if (!modalTicket.ventaId) {
+        let venta
+        try {
+          venta = await window.api.ventas.crear({
+            clienteId: clienteSeleccionadoId.value,
+            usuarioId: session.usuario?.id,
+            metodoPago: 'bs',
+            tipoDocumento: modalTicket.tipoDocumento,
+            numeroControl: modalTicket.numeroControl,
+            notaMoneda: modalTicket.notaMoneda,
+            notaConIva: modalTicket.notaConIva,
+            items: carritoDetallado.value.map((item) => ({
+              precioId: item.precioId,
+              cantidad: item.cantidad
+            })),
+            totalesEsperados: {
+              ivaPorcentaje: modalTicket.ivaPorcentaje,
+              subtotalBs: modalTicket.subtotalBs,
+              ivaBs: modalTicket.ivaBs,
+              totalBs: modalTicket.totalBs,
+              totalUsdt: modalTicket.totalUsdt
+            }
+          })
+        } catch (e) {
+          modalTicket.errorModal = mensajeError(e)
+          cargarCatalogo()
+          return
+        }
+        modalTicket.ventaId = venta.id
+        modalTicket.numeroTicket = venta.numero_ticket
+        modalTicket.numeroControl = venta.numero_control || ''
+        faltan.cliente = false
+        faltan.producto = false
+        cargarCatalogo()
+        limpiarTicket()
+      }
+
+      if (!modalTicket.pasoCopia) {
+        const resultado = await window.api.impresora.imprimirVenta(modalTicket.ventaId, 1, 'original')
+        if (!resultado.ok) {
+          mostrarErrorImpresion(resultado.error || 'No se pudo imprimir el documento')
+          return
+        }
+        modalTicket.pasoCopia = true
+        return
+      }
+
+      const resultado = await window.api.impresora.imprimirVenta(modalTicket.ventaId, 1, 'copia')
+      modalTicket.abierto = false
+      modalTicket.pasoCopia = false
+      if (!resultado.ok) {
+        mostrarErrorImpresion(resultado.error || 'No se pudo imprimir la copia')
+      }
+      return
+    }
+
     // La venta se registra recién acá: el backend congela precio unitario,
     // subtotales, método de pago y las tasas vigentes (BCV/Binance) junto
     // con el cliente y los nombres de producto/tipo de precio. El renderer
@@ -837,6 +993,7 @@ async function imprimirYCerrar() {
     }
   } catch (e) {
     modalTicket.abierto = false
+    modalTicket.pasoCopia = false
     mostrarErrorImpresion(mensajeError(e) || 'No se pudo imprimir el documento')
   } finally {
     modalTicket.imprimiendo = false

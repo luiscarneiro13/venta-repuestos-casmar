@@ -38,6 +38,7 @@
         <thead>
           <tr>
             <th>Ticket</th>
+            <th>Control</th>
             <th>Documento</th>
             <th>Cliente</th>
             <th>Usuario</th>
@@ -53,6 +54,7 @@
         <tbody>
           <tr v-for="v in ventas" :key="v.id">
             <td class="num">{{ v.numero_ticket }}</td>
+            <td class="num muted">{{ v.numero_control || '—' }}</td>
             <td>
               <span class="tag" :class="v.tipo_documento === 'nota_entrega' ? 'tag-anulada' : 'tag-parcial'">
                 {{ etiquetaDocumento(v) }}
@@ -81,7 +83,7 @@
             </td>
           </tr>
           <tr v-if="!cargando && ventas.length === 0">
-            <td colspan="11" class="muted">Todavía no hay ventas registradas hoy.</td>
+            <td colspan="12" class="muted">Todavía no hay ventas registradas hoy.</td>
           </tr>
         </tbody>
       </table>
@@ -141,62 +143,99 @@
       </template>
     </BaseModal>
 
-    <BaseModal v-if="modalVer.abierto" :title="`Venta ${modalVer.venta?.numero_ticket || ''}`" @close="modalVer.abierto = false">
+    <BaseModal v-if="modalVer.abierto" :title="`Venta ${modalVer.venta?.numero_ticket || ''}`" @close="cerrarModalVer">
       <p v-if="modalVer.errorImpresion" class="warning-box">No se pudo imprimir la factura: {{ modalVer.errorImpresion }}</p>
       <p v-if="modalVer.cargando" class="muted">Cargando…</p>
-      <div v-else-if="modalVer.venta" class="ticket">
-        <div class="line"><span>Nro.</span><span>{{ modalVer.venta.numero_ticket }}</span></div>
-        <div class="line"><span>Cliente</span><span>{{ modalVer.venta.cliente_nombre || 'Sin cliente' }}</span></div>
-        <div class="line"><span>Atendido por</span><span>{{ modalVer.venta.usuario_nombre || '—' }}</span></div>
-        <div class="line"><span>Tasa BCV (USD)</span><span>{{ formatMontoBs(tasaBcvMostrada(modalVer.venta)) }}</span></div>
-        <div class="line">
-          <span>Documento</span><span>{{ etiquetaDocumento(modalVer.venta) }}</span>
-        </div>
-        <div class="line"><span>Estado</span><span><StatusTag :estado="modalVer.venta.estado" /></span></div>
-        <div v-if="modalVer.venta.estado === 'anulada'" class="line muted">
-          <span>Anulada el</span><span>{{ formatFechaHoraUtc(modalVer.venta.anulado_en) }}</span>
-        </div>
-        <div v-if="modalVer.venta.estado === 'anulada'" class="line muted">
-          <span>Anulada por</span><span>{{ modalVer.venta.usuario_anulacion_nombre || '—' }}</span>
-        </div>
-        <div v-if="modalVer.venta.anulado_motivo" class="line muted">
-          <span>Motivo</span><span>{{ modalVer.venta.anulado_motivo }}</span>
-        </div>
-        <hr />
-        <div v-for="item in modalVer.venta.items" :key="item.id" class="line">
-          <span>{{ item.cantidad }} × {{ item.producto_nombre }}</span>
-          <span>
-            {{ formatUsd(item.subtotal_usd) }}
-            <span class="muted" style="font-size: 10.5px; display: block; text-align: right">
-              {{ formatMontoBs(item.subtotal_bs) }}
+      <template v-else-if="modalVer.venta">
+        <div class="ticket">
+          <div class="line"><span>Nro.</span><span>{{ modalVer.venta.numero_ticket }}</span></div>
+          <div v-if="modalVer.venta.numero_control" class="line"><span>Nro. Control</span><span>{{ modalVer.venta.numero_control }}</span></div>
+          <div class="line"><span>Cliente</span><span>{{ modalVer.venta.cliente_nombre || 'Sin cliente' }}</span></div>
+          <div class="line"><span>Atendido por</span><span>{{ modalVer.venta.usuario_nombre || '—' }}</span></div>
+          <div class="line"><span>Tasa BCV (USD)</span><span>{{ formatMontoBs(tasaBcvMostrada(modalVer.venta)) }}</span></div>
+          <div class="line">
+            <span>Documento</span><span>{{ etiquetaDocumento(modalVer.venta) }}</span>
+          </div>
+          <div class="line"><span>Estado</span><span><StatusTag :estado="modalVer.venta.estado" /></span></div>
+          <div v-if="modalVer.venta.estado === 'anulada'" class="line muted">
+            <span>Anulada el</span><span>{{ formatFechaHoraUtc(modalVer.venta.anulado_en) }}</span>
+          </div>
+          <div v-if="modalVer.venta.estado === 'anulada'" class="line muted">
+            <span>Anulada por</span><span>{{ modalVer.venta.usuario_anulacion_nombre || '—' }}</span>
+          </div>
+          <div v-if="modalVer.venta.anulado_motivo" class="line muted">
+            <span>Motivo</span><span>{{ modalVer.venta.anulado_motivo }}</span>
+          </div>
+          <hr />
+          <div v-for="item in modalVer.venta.items" :key="item.id" class="line">
+            <span>{{ item.cantidad }} × {{ item.producto_nombre }}</span>
+            <span>
+              {{ formatUsd(item.subtotal_usd) }}
+              <span class="muted" style="font-size: 10.5px; display: block; text-align: right">
+                {{ formatMontoBs(item.subtotal_bs) }}
+              </span>
             </span>
-          </span>
+          </div>
+          <hr />
+          <template v-if="modalVer.venta.iva_bs != null && modalVer.venta.iva_porcentaje > 0">
+            <div class="line muted">
+              <span>Subtotal sin IVA</span>
+              <span>{{ formatUsd(sumaItems('subtotal_usd')) }} · {{ formatMontoBs(sumaItems('subtotal_bs')) }}</span>
+            </div>
+            <div class="line muted">
+              <span>IVA {{ modalVer.venta.iva_porcentaje }}%</span>
+              <span>{{ formatUsd(modalVer.venta.iva_usd) }} · {{ formatMontoBs(modalVer.venta.iva_bs) }}</span>
+            </div>
+          </template>
+          <div class="line" style="font-weight: 600"><span>Total</span><span>{{ formatUsd(modalVer.venta.total_usd) }}</span></div>
+          <div class="line muted"><span>Total en bolívares</span><span>{{ formatMontoBs(modalVer.venta.total_bs) }}</span></div>
         </div>
-        <hr />
-        <template v-if="modalVer.venta.iva_bs != null && modalVer.venta.iva_porcentaje > 0">
-          <div class="line muted">
-            <span>Subtotal sin IVA</span>
-            <span>{{ formatUsd(sumaItems('subtotal_usd')) }} · {{ formatMontoBs(sumaItems('subtotal_bs')) }}</span>
+
+        <div
+          v-if="modalVer.venta.tipo_documento === 'factura' && modalVer.venta.estado === 'activa' && !modalVer.pasoCopia"
+          class="reemision-box"
+        >
+          <div class="login-field" style="margin-bottom: 0">
+            <label class="field-label" for="ver-nro-control">Nro. Control</label>
+            <input
+              id="ver-nro-control"
+              v-model="modalVer.nuevoNumeroControl"
+              class="input num"
+              placeholder="00-000001"
+              :disabled="modalVer.imprimiendo"
+            />
           </div>
-          <div class="line muted">
-            <span>IVA {{ modalVer.venta.iva_porcentaje }}%</span>
-            <span>{{ formatUsd(modalVer.venta.iva_usd) }} · {{ formatMontoBs(modalVer.venta.iva_bs) }}</span>
-          </div>
-        </template>
-        <div class="line" style="font-weight: 600"><span>Total</span><span>{{ formatUsd(modalVer.venta.total_usd) }}</span></div>
-        <div class="line muted"><span>Total en bolívares</span><span>{{ formatMontoBs(modalVer.venta.total_bs) }}</span></div>
-      </div>
+          <p class="muted" style="font-size: 11px; margin: 6px 0 0">
+            Si cambias el Nro. Control para imprimir en otra hoja, la factura anterior quedará anulada y se emitirá la nueva sin alterar el inventario.
+          </p>
+        </div>
+
+        <p v-if="modalVer.errorReemision" class="warning-box" style="margin-top: 10px">{{ modalVer.errorReemision }}</p>
+        <p
+          v-if="modalVer.pasoCopia"
+          class="warning-box"
+          style="margin-top: 10px; background: var(--accent-light); color: var(--text-primary); border-color: var(--accent)"
+        >
+          Hoja <strong>ORIGINAL</strong> enviada. Inserta la hoja <strong>COPIA</strong> y pulsa «Imprimir Copia».
+        </p>
+      </template>
       <template #footer>
-        <div v-if="modalVer.venta && modalVer.venta.estado === 'activa'" class="copias-fila" style="margin-right: auto">
+        <div
+          v-if="modalVer.venta && modalVer.venta.estado === 'activa' && modalVer.venta.tipo_documento !== 'factura'"
+          class="copias-fila"
+          style="margin-right: auto"
+        >
           <span class="muted" style="font-size: 11.5px">Copias:</span>
           <label class="copia-opcion" :class="{ activa: modalVer.copias === 1 }">
-            <input type="radio" :value="1" v-model.number="modalVer.copias" :disabled="modalVer.imprimiendo" /> 1
+            <input type="radio" :value="1" v-model.number="modalVer.copias" :disabled="modalVer.imprimiendo || modalVer.pasoCopia" /> 1
           </label>
           <label class="copia-opcion" :class="{ activa: modalVer.copias === 2 }">
-            <input type="radio" :value="2" v-model.number="modalVer.copias" :disabled="modalVer.imprimiendo" /> 2
+            <input type="radio" :value="2" v-model.number="modalVer.copias" :disabled="modalVer.imprimiendo || modalVer.pasoCopia" /> 2
           </label>
         </div>
-        <button class="btn btn-outline" type="button" @click="modalVer.abierto = false">Cerrar</button>
+        <button class="btn btn-outline" type="button" :disabled="modalVer.imprimiendo" @click="cerrarModalVer">
+          {{ modalVer.pasoCopia ? 'Cerrar sin copia' : 'Cerrar' }}
+        </button>
         <button
           v-if="modalVer.venta && modalVer.venta.estado === 'activa'"
           class="btn btn-primary"
@@ -204,7 +243,17 @@
           :disabled="modalVer.imprimiendo"
           @click="reimprimirVenta"
         >
-          {{ modalVer.imprimiendo ? 'Imprimiendo…' : 'Reimprimir' }}
+          {{
+            modalVer.imprimiendo
+              ? modalVer.pasoCopia
+                ? 'Imprimiendo copia…'
+                : 'Imprimiendo…'
+              : modalVer.pasoCopia
+                ? 'Imprimir Copia'
+                : modalVer.venta.tipo_documento === 'factura'
+                  ? 'Imprimir Original'
+                  : 'Reimprimir'
+          }}
         </button>
       </template>
     </BaseModal>
@@ -245,6 +294,7 @@ import ConfirmModal from '../components/ConfirmModal.vue'
 import KpiCard from '../components/KpiCard.vue'
 import StatusTag from '../components/StatusTag.vue'
 import { formatUsd, formatMontoBs, formatFechaHoraUtc } from '../composables/useFormato'
+import { mensajeError } from '../composables/useErrores'
 import { aplicarMascaraTasa, bloquearNoDigitos, mascaraTasaDesdeNumero } from '../composables/useMascaras'
 import { exportarCsv } from '../composables/useExportarCsv'
 import { session, marcarCajaCerrada } from '../store/session'
@@ -302,19 +352,52 @@ const totalContadoBs = computed(() => ventasActivas.value.reduce((s, v) => s + v
 
 // Anular devuelve stock y saca la venta de los totales: solo administradores.
 const puedeAnular = computed(() => puedeHacer('ventas.anular'))
-const modalVer = reactive({ abierto: false, cargando: false, venta: null, imprimiendo: false, errorImpresion: '', copias: 1 })
+const modalVer = reactive({
+  abierto: false,
+  cargando: false,
+  venta: null,
+  imprimiendo: false,
+  errorImpresion: '',
+  copias: 1,
+  nuevoNumeroControl: '',
+  pasoCopia: false,
+  errorReemision: ''
+})
 // Subtotal sin IVA = suma de las líneas guardadas (igual que la factura).
 const sumaItems = (campo) =>
   Math.round((modalVer.venta?.items ?? []).reduce((s, i) => s + (Number(i[campo]) || 0), 0) * 100) / 100
+
+function cerrarModalVer() {
+  modalVer.abierto = false
+  modalVer.pasoCopia = false
+  modalVer.errorReemision = ''
+  modalVer.errorImpresion = ''
+}
+
+function controlDesdeTicket(venta) {
+  if (venta?.numero_control) return venta.numero_control
+  const m = String(venta?.numero_ticket || '').match(/(\d+)$/)
+  if (m) return `00-${String(Number(m[1])).padStart(6, '0')}`
+  return ''
+}
 
 async function verVenta(venta) {
   modalVer.abierto = true
   modalVer.cargando = true
   modalVer.venta = null
-  modalVer.copias = 1
+  modalVer.copias = venta.tipo_documento === 'factura' ? 2 : 1
   modalVer.errorImpresion = ''
+  modalVer.nuevoNumeroControl = ''
+  modalVer.controlInicial = ''
+  modalVer.pasoCopia = false
+  modalVer.errorReemision = ''
   try {
     modalVer.venta = await window.api.ventas.detalle(venta.id)
+    if (modalVer.venta?.tipo_documento === 'factura') {
+      const ctrl = controlDesdeTicket(modalVer.venta)
+      modalVer.nuevoNumeroControl = ctrl
+      modalVer.controlInicial = ctrl
+    }
   } catch (e) {
     error.value = e.message
     modalVer.abierto = false
@@ -324,19 +407,63 @@ async function verVenta(venta) {
 }
 
 // Reimprime el documento de una venta ya registrada (ej. cuando falló la
-// impresora al vender y se corrigió el fallo después). El usuario elige si
-// quiere 1 copia (solo ORIGINAL) o 2 (ORIGINAL + COPIA de tienda).
+// impresora al vender y se corrigió el fallo después). Para facturas
+// preimpresas imprime paso a paso (ORIGINAL → COPIA) y permite reemitir en
+// otra hoja si la hoja física se dañó (cambiando el Nro. Control).
 async function reimprimirVenta() {
   if (!modalVer.venta) return
   modalVer.imprimiendo = true
   modalVer.errorImpresion = ''
+  modalVer.errorReemision = ''
   try {
+    if (modalVer.venta.tipo_documento === 'factura') {
+      const ctrlNuevo = String(modalVer.nuevoNumeroControl || '').trim()
+      const ctrlActual = String(modalVer.controlInicial || '').trim()
+      if (!modalVer.pasoCopia && ctrlNuevo !== '' && ctrlNuevo !== ctrlActual) {
+        let nueva
+        try {
+          nueva = await window.api.ventas.reemitirFactura({
+            ventaId: modalVer.venta.id,
+            nuevoNumeroControl: ctrlNuevo,
+            usuarioId: session.usuario?.id
+          })
+        } catch (e) {
+          modalVer.errorReemision = mensajeError(e)
+          return
+        }
+        modalVer.venta = await window.api.ventas.detalle(nueva.id)
+        const ctrl = controlDesdeTicket(modalVer.venta)
+        modalVer.nuevoNumeroControl = ctrl
+        modalVer.controlInicial = ctrl
+        await cargarVentasDeHoy()
+      }
+
+      if (!modalVer.pasoCopia) {
+        const resultado = await window.api.impresora.imprimirVenta(modalVer.venta.id, 1, 'original')
+        if (!resultado.ok) {
+          modalVer.errorImpresion = resultado.error || 'Error desconocido'
+          return
+        }
+        modalVer.pasoCopia = true
+        return
+      }
+
+      const resultado = await window.api.impresora.imprimirVenta(modalVer.venta.id, 1, 'copia')
+      if (!resultado.ok) {
+        modalVer.errorImpresion = resultado.error || 'Error desconocido'
+        return
+      }
+      modalVer.pasoCopia = false
+      modalVer.abierto = false
+      return
+    }
+
     const resultado = await window.api.impresora.imprimirVenta(modalVer.venta.id, modalVer.copias)
     if (!resultado.ok) {
       modalVer.errorImpresion = resultado.error || 'Error desconocido'
     }
   } catch (e) {
-    modalVer.errorImpresion = e.message || 'No se pudo imprimir la factura'
+    modalVer.errorImpresion = mensajeError(e) || 'No se pudo imprimir la factura'
   } finally {
     modalVer.imprimiendo = false
   }
@@ -499,9 +626,10 @@ const ETIQUETA_ESTADO = { activa: 'Activa', anulada: 'Anulada' }
 const etiquetaDocumento = (v) => (v?.tipo_documento === 'nota_entrega' ? 'Nota de entrega' : 'Factura')
 
 function exportarExcel() {
-  const encabezados = ['Ticket', 'Documento', 'Cliente', 'Usuario', 'Unidades', 'Total USD', 'Total Bs', 'IVA Bs', 'Tasa BCV (USD)', 'Fecha/hora', 'Estado']
+  const encabezados = ['Ticket', 'Nro. Control', 'Documento', 'Cliente', 'Usuario', 'Unidades', 'Total USD', 'Total Bs', 'IVA Bs', 'Tasa BCV (USD)', 'Fecha/hora', 'Estado']
   const filas = ventas.value.map((v) => [
     v.numero_ticket,
+    v.numero_control || '',
     etiquetaDocumento(v),
     v.cliente_nombre || 'Sin cliente',
     v.usuario_nombre || '',
@@ -516,8 +644,8 @@ function exportarExcel() {
 
   // Fila final con los totales del día bajo sus columnas.
   filas.push([])
-  filas.push(['', '', 'Totales hoy:', String(unidadesHoy.value)])
-  filas.push(['', '', 'Tasa BCV (USD) del día:', Number(tasasDelDia.bcv || 0).toFixed(2)])
+  filas.push(['', '', '', 'Totales hoy:', String(unidadesHoy.value)])
+  filas.push(['', '', '', 'Tasa BCV (USD) del día:', Number(tasasDelDia.bcv || 0).toFixed(2)])
 
   const fecha = new Date().toISOString().slice(0, 10)
   exportarCsv(`ventas-del-dia-${fecha}.csv`, encabezados, filas)
@@ -555,5 +683,13 @@ alCambiar(['ventas', 'caja', 'tasas'], () => cargarVentasDeHoy().catch(() => {})
 .copia-opcion input {
   accent-color: var(--primary);
   margin: 0;
+}
+
+.reemision-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-alt);
 }
 </style>

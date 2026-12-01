@@ -5,7 +5,7 @@ import { BrowserWindow } from './electron-safe.js'
 // las vistas se recarguen en vivo. Los eventos son por GRUPO (no por canal):
 // la vista se suscribe al grupo que le afecta ('ventas', 'catalogo', ...).
 const GRUPOS = {
-  ventas: ['ventas:crear', 'ventas:anular'],
+  ventas: ['ventas:crear', 'ventas:anular', 'ventas:reemitirFactura'],
   inventario: ['inventario:registrarEntrada', 'inventario:registrarAjusteSalida', 'inventario:editarMovimiento', 'inventario:anularMovimiento'],
   catalogo: [
     'productos:crear', 'productos:actualizar', 'productos:eliminar', 'productos:reactivar',

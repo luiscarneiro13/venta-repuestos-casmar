@@ -22,16 +22,22 @@ export async function imprimirPruebaLocal({ nombre, negocio }) {
   })
 }
 
-// Imprime la venta en hoja carta, `copias` veces (1 o 2). Con 2 copias salen
-// dos trabajos rotulados ORIGINAL (para el cliente) y COPIA (para la tienda,
-// con línea de firma). Nunca lanza: devuelve { ok, error }.
-export async function imprimirDocumentosVentaLocal({ venta, items, negocio }, { nombre }, copias = 2) {
-  const rotulos = Math.max(1, copias) === 1 ? ['original'] : ['original', 'copia']
-  for (const rotulo of rotulos) {
+// Imprime la venta en hoja carta o forma libre, `copias` veces (1 o 2), o un
+// solo rótulo específico ('original' | 'copia') cuando `rotulo` se indica.
+// Con 2 copias salen dos trabajos rotulados ORIGINAL y COPIA.
+// Nunca lanza: devuelve { ok, error }.
+export async function imprimirDocumentosVentaLocal({ venta, items, negocio }, { nombre }, copias = 2, rotulo = null) {
+  const rotulos =
+    rotulo === 'original' || rotulo === 'copia'
+      ? [rotulo]
+      : Math.max(1, copias) === 1
+        ? ['original']
+        : ['original', 'copia']
+  for (const actual of rotulos) {
     const resultado = await enviarDocumentoAImpresora({
       nombreImpresora: nombre,
-      html: construirDocumentoVenta({ venta, items, negocio, copia: rotulo }),
-      documento: `${venta.numero_ticket} - ${rotulo === 'copia' ? 'COPIA' : 'ORIGINAL'}`
+      html: construirDocumentoVenta({ venta, items, negocio, copia: actual }),
+      documento: `${venta.numero_ticket} - ${actual === 'copia' ? 'COPIA' : 'ORIGINAL'}`
     })
     if (!resultado.ok) return resultado
   }

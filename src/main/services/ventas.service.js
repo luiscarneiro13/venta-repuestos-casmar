@@ -4,8 +4,9 @@ import * as inventarioRepo from '../repositories/inventario.repo.js'
 import * as preciosRepo from '../repositories/precios.repo.js'
 import * as tasasRepo from '../repositories/tasas.repo.js'
 import * as configuracionService from './configuracion.service.js'
+import { actorActual } from './auth.service.js'
 import { redondear2 } from './precios.calculo.js'
-import { calcularLinea, calcularLineaNota, calcularTotales } from '../../shared/venta.calculo.js'
+import { MAX_ITEMS_FACTURA, calcularLinea, calcularLineaNota, calcularTotales } from '../../shared/venta.calculo.js'
 
 const METODOS_PAGO = ['bs', 'usdt']
 // 'factura' cobra el IVA configurado; 'nota_entrega' es igual pero SIN IVA.
@@ -21,6 +22,33 @@ export function obtenerSiguienteCorrelativo(tipoDocumento = 'factura') {
     throw new Error("El tipo de documento debe ser 'factura' o 'nota_entrega'")
   }
   return ventasRepo.siguienteCorrelativo(tipo)
+}
+
+export function obtenerSiguienteControl() {
+  return ventasRepo.siguienteNumeroControl()
+}
+
+export function reemitirFactura({ ventaId, nuevoNumeroTicket, nuevoNumeroControl = null, motivo = '', usuarioId = null } = {}) {
+  const ventaOriginal = ventasRepo.buscarPorId(ventaId)
+  if (!ventaOriginal) {
+    throw new Error('La venta no existe')
+  }
+  if (ventaOriginal.tipo_documento !== 'factura') {
+    throw new Error('Solo se pueden reemitir facturas')
+  }
+  if (ventaOriginal.estado !== 'activa') {
+    throw new Error('Solo se pueden reemitir facturas activas')
+  }
+  const usuarioAnulacionId = actorActual()?.id ?? usuarioId ?? null
+  const itemsOriginales = ventasRepo.detalleDeVenta(ventaOriginal.id)
+  return ventasRepo.reemitir({
+    ventaOriginal,
+    itemsOriginales,
+    nuevoNumeroTicket,
+    nuevoNumeroControl,
+    motivo,
+    usuarioAnulacionId
+  })
 }
 
 export function listarVentasDeHoy() {
@@ -97,7 +125,18 @@ export function anularVenta(id, motivo, usuarioId) {
 // renderer. `metodoPago` es 'bs' (default) o 'usdt'; el Bs es canónico e igual
 // en ambos métodos — en USDT el cliente paga total_usdt (= Bs ÷ tasa Binance,
 // el redondeo lo absorbe el USDT).
-export function crearVenta({ clienteId, usuarioId, metodoPago, tipoDocumento, notaMoneda, notaConIva, items, totalesEsperados }) {
+export function crearVenta({
+  clienteId,
+  usuarioId,
+  metodoPago,
+  tipoDocumento,
+  notaMoneda,
+  notaConIva,
+  items,
+  totalesEsperados,
+  numeroTicket = null,
+  numeroControl = null
+}) {
   const tipo = tipoDocumento == null ? 'factura' : String(tipoDocumento)
   if (!TIPOS_DOCUMENTO.includes(tipo)) {
     throw new Error("El tipo de documento debe ser 'factura' o 'nota_entrega'")
@@ -128,6 +167,9 @@ export function crearVenta({ clienteId, usuarioId, metodoPago, tipoDocumento, no
   }
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error('La venta debe tener al menos un producto')
+  }
+  if (tipo === 'factura' && items.length > MAX_ITEMS_FACTURA) {
+    throw new Error(`Una factura preimpresa admite máximo ${MAX_ITEMS_FACTURA} productos por hoja.`)
   }
 
   // IVA general vigente (se congela en la venta). La nota de entrega NUNCA
@@ -247,7 +289,9 @@ export function crearVenta({ clienteId, usuarioId, metodoPago, tipoDocumento, no
       totalUsd,
       totalBs,
       totalUsdt,
-      items: itemsCalculados
+      items: itemsCalculados,
+      numeroTicket,
+      numeroControl
     })
     for (const item of itemsCalculados) {
       inventarioRepo.registrarSalida({

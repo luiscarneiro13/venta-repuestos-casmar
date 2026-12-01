@@ -1,7 +1,7 @@
 import { getDb } from '../db/connection.js'
 
 const SELECT_VENTA = `
-  SELECT v.id, v.numero_ticket, v.cliente_id, v.usuario_id, v.tasa_valor,
+  SELECT v.id, v.numero_ticket, v.numero_control, v.reemplaza_venta_id, v.cliente_id, v.usuario_id, v.tasa_valor,
          v.tasa_bcv, v.tasa_usdt, v.metodo_pago, v.tipo_documento, v.nota_moneda, v.nota_con_iva,
          v.iva_porcentaje, v.iva_usd, v.iva_bs, v.iva_usdt,
          v.total_usd, v.total_bs, v.total_usdt, v.estado, v.creado_en, v.anulado_en, v.anulado_motivo,
@@ -23,6 +23,89 @@ const PREFIJO_DOCUMENTO = { factura: '', nota_entrega: 'NE-' }
 const CLAVE_CORRELATIVO = {
   factura: 'correlativo_factura_siguiente',
   nota_entrega: 'correlativo_nota_entrega_siguiente'
+}
+const CLAVE_CONTROL = 'correlativo_control_siguiente'
+
+export function normalizarNumeroControl(valor) {
+  if (valor == null) return null
+  const limpio = String(valor).trim()
+  if (!limpio) return null
+  const conGuion = limpio.match(/^(\d+)-(\d+)$/)
+  if (conGuion) {
+    const [, serie, num] = conGuion
+    return `${serie.padStart(2, '0')}-${num.padStart(6, '0')}`
+  }
+  if (/^\d+$/.test(limpio)) {
+    return `00-${limpio.padStart(6, '0')}`
+  }
+  return limpio
+}
+
+function incrementarNumeroControl(ctrl) {
+  const texto = String(ctrl ?? '').trim()
+  const match = texto.match(/^(.*?)(\d+)$/)
+  if (!match) return '00-000001'
+  const [, prefijo, digitos] = match
+  const siguiente = String(Number(digitos) + 1).padStart(digitos.length, '0')
+  return `${prefijo}${siguiente}`
+}
+
+function guardarConfig(db, clave, valor) {
+  db.prepare(
+    `INSERT INTO configuracion (clave, valor) VALUES (?, ?)
+     ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = datetime('now', 'localtime')`
+  ).run(clave, valor)
+}
+
+function resolverSiguienteControl(db) {
+  let ctrl = null
+  const fila = db.prepare('SELECT valor FROM configuracion WHERE clave = ?').get(CLAVE_CONTROL)
+  if (fila && fila.valor !== null && String(fila.valor).trim() !== '') {
+    ctrl = normalizarNumeroControl(fila.valor)
+  }
+
+  if (!ctrl) {
+    const ultimo = db
+      .prepare(
+        "SELECT numero_control FROM ventas WHERE numero_control IS NOT NULL AND TRIM(numero_control) != '' ORDER BY id DESC LIMIT 1"
+      )
+      .get()
+    if (ultimo) {
+      ctrl = incrementarNumeroControl(ultimo.numero_control)
+    } else {
+      const { numero } = resolverSiguienteNumero(db, 'factura')
+      ctrl = `00-${String(numero).padStart(6, '0')}`
+    }
+  }
+
+  const existeStmt = db.prepare('SELECT 1 FROM ventas WHERE numero_control = ?')
+  while (existeStmt.get(ctrl)) {
+    ctrl = incrementarNumeroControl(ctrl)
+  }
+
+  return ctrl
+}
+
+function validarNumeroFacturaManual(db, numeroTicket) {
+  const raw = String(numeroTicket ?? '').trim()
+  const n = raw === '' ? NaN : Number(raw)
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error('El número de factura debe ser un número entero mayor o igual a 1.')
+  }
+  const formato = String(n).padStart(4, '0')
+  if (db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(formato)) {
+    throw new Error(`El número de factura ${formato} ya existe.`)
+  }
+  return { numero: n, formato }
+}
+
+function validarNumeroControlManual(db, numeroControl) {
+  const ctrl = normalizarNumeroControl(numeroControl)
+  if (!ctrl) return null
+  if (db.prepare('SELECT 1 FROM ventas WHERE numero_control = ?').get(ctrl)) {
+    throw new Error(`El número de control ${ctrl} ya fue usado en otra factura.`)
+  }
+  return ctrl
 }
 
 function resolverSiguienteNumero(db, tipoDocumento = 'factura') {
@@ -78,6 +161,16 @@ export function siguienteCorrelativoNumero(tipoDocumento = 'factura') {
 
 export function existeNumeroTicket(numeroTicket) {
   return Boolean(getDb().prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(numeroTicket))
+}
+
+export function siguienteNumeroControl() {
+  return resolverSiguienteControl(getDb())
+}
+
+export function existeNumeroControl(numeroControl) {
+  const ctrl = normalizarNumeroControl(numeroControl)
+  if (!ctrl) return false
+  return Boolean(getDb().prepare('SELECT 1 FROM ventas WHERE numero_control = ?').get(ctrl))
 }
 
 export function listar() {
@@ -227,20 +320,49 @@ export function anular(id, { motivo, usuarioId }) {
 // `tasaBcv` y `tasaUsdt` son la tasa vigente al momento de la venta;
 // `tasaValor` recibe la BCV para que reportes y lectores viejos sigan
 // funcionando igual.
-export function crear({ clienteId, usuarioId, tasaBcv, tasaUsdt, metodoPago, tipoDocumento = 'factura', notaMoneda = null, notaConIva = null, ivaPorcentaje, ivaUsd, ivaBs, ivaUsdt, totalUsd, totalBs, totalUsdt, items }) {
+function ticketDesdeControl(db, ctrlFinal) {
+  const m = String(ctrlFinal || '').match(/(\d+)$/)
+  if (m) {
+    const n = Number(m[1])
+    if (Number.isInteger(n) && n >= 1) {
+      const fmt = String(n).padStart(4, '0')
+      const existeFmt = Boolean(db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(fmt))
+      if (!existeFmt) return { numero: n, formato: fmt }
+      const existeCtrl = Boolean(db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(ctrlFinal))
+      if (!existeCtrl) return { numero: n, formato: ctrlFinal }
+    }
+  }
+  return resolverSiguienteNumero(db, 'factura')
+}
+
+export function crear({ clienteId, usuarioId, tasaBcv, tasaUsdt, metodoPago, tipoDocumento = 'factura', notaMoneda = null, notaConIva = null, ivaPorcentaje, ivaUsd, ivaBs, ivaUsdt, totalUsd, totalBs, totalUsdt, items, numeroTicket = null, numeroControl = null, reemplazaVentaId = null }) {
   const db = getDb()
 
   const crearEnTransaccion = db.transaction(() => {
-    const { numero, formato: numeroTicket } = resolverSiguienteNumero(db, tipoDocumento)
+    const tieneControlManual = tipoDocumento === 'factura' && numeroControl != null && String(numeroControl).trim() !== ''
+    const ctrlFinal =
+      tipoDocumento === 'factura'
+        ? tieneControlManual
+          ? validarNumeroControlManual(db, numeroControl)
+          : resolverSiguienteControl(db)
+        : null
+
+    const tieneTicketManual = tipoDocumento === 'factura' && numeroTicket != null && String(numeroTicket).trim() !== ''
+    const { numero, formato: ticketFinal } = tieneTicketManual
+      ? validarNumeroFacturaManual(db, numeroTicket)
+      : tieneControlManual
+        ? ticketDesdeControl(db, ctrlFinal)
+        : resolverSiguienteNumero(db, tipoDocumento)
+
     const info = db
       .prepare(
         `INSERT INTO ventas
-           (numero_ticket, cliente_id, usuario_id, tasa_valor, tasa_bcv, tasa_usdt, metodo_pago, tipo_documento,
+           (numero_ticket, numero_control, reemplaza_venta_id, cliente_id, usuario_id, tasa_valor, tasa_bcv, tasa_usdt, metodo_pago, tipo_documento,
             nota_moneda, nota_con_iva, iva_porcentaje, iva_usd, iva_bs, iva_usdt,
             total_usd, total_bs, total_usdt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(numeroTicket, clienteId, usuarioId, tasaBcv, tasaBcv, tasaUsdt, metodoPago, tipoDocumento, notaMoneda, notaConIva, ivaPorcentaje, ivaUsd, ivaBs, ivaUsdt, totalUsd, totalBs, totalUsdt)
+      .run(ticketFinal, ctrlFinal, reemplazaVentaId, clienteId, usuarioId, tasaBcv, tasaBcv, tasaUsdt, metodoPago, tipoDocumento, notaMoneda, notaConIva, ivaPorcentaje, ivaUsd, ivaBs, ivaUsdt, totalUsd, totalBs, totalUsdt)
 
     const ventaId = info.lastInsertRowid
     const insertarDetalle = db.prepare(
@@ -269,10 +391,10 @@ export function crear({ clienteId, usuarioId, tasaBcv, tasaUsdt, metodoPago, tip
 
     const clave = CLAVE_CORRELATIVO[tipoDocumento]
     if (clave) {
-      db.prepare(
-        `INSERT INTO configuracion (clave, valor) VALUES (?, ?)
-         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor, actualizado_en = datetime('now', 'localtime')`
-      ).run(clave, String(numero + 1))
+      guardarConfig(db, clave, String(numero + 1))
+    }
+    if (ctrlFinal) {
+      guardarConfig(db, CLAVE_CONTROL, incrementarNumeroControl(ctrlFinal))
     }
 
     return ventaId
@@ -280,4 +402,99 @@ export function crear({ clienteId, usuarioId, tasaBcv, tasaUsdt, metodoPago, tip
 
   const ventaId = crearEnTransaccion()
   return buscarPorId(ventaId)
+}
+
+export function reemitir({
+  ventaOriginal,
+  itemsOriginales,
+  nuevoNumeroTicket = null,
+  nuevoNumeroControl = null,
+  motivo = '',
+  usuarioAnulacionId = null
+}) {
+  const db = getDb()
+
+  const reemitirEnTransaccion = db.transaction(() => {
+    const tieneControl = nuevoNumeroControl != null && String(nuevoNumeroControl).trim() !== ''
+    const ctrlFinal = tieneControl ? validarNumeroControlManual(db, nuevoNumeroControl) : resolverSiguienteControl(db)
+    const tieneTicketManual = nuevoNumeroTicket != null && String(nuevoNumeroTicket).trim() !== ''
+    const { numero, formato } = tieneTicketManual
+      ? validarNumeroFacturaManual(db, nuevoNumeroTicket)
+      : ticketDesdeControl(db, ctrlFinal)
+    const motivoFinal = String(motivo || '').trim() || `Hoja dañada — reemitida en factura ${formato}`
+
+    db.prepare(
+      `UPDATE ventas
+       SET estado = 'anulada',
+           anulado_en = datetime('now'),
+           anulado_motivo = ?,
+           anulado_por_usuario_id = ?
+       WHERE id = ?`
+    ).run(motivoFinal, usuarioAnulacionId, ventaOriginal.id)
+
+    const info = db
+      .prepare(
+        `INSERT INTO ventas
+           (numero_ticket, numero_control, reemplaza_venta_id, cliente_id, usuario_id, tasa_valor, tasa_bcv, tasa_usdt,
+            metodo_pago, tipo_documento, nota_moneda, nota_con_iva, iva_porcentaje, iva_usd, iva_bs, iva_usdt,
+            total_usd, total_bs, total_usdt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        formato,
+        ctrlFinal,
+        ventaOriginal.id,
+        ventaOriginal.cliente_id,
+        ventaOriginal.usuario_id,
+        ventaOriginal.tasa_valor,
+        ventaOriginal.tasa_bcv,
+        ventaOriginal.tasa_usdt,
+        ventaOriginal.metodo_pago,
+        ventaOriginal.tipo_documento,
+        ventaOriginal.nota_moneda,
+        ventaOriginal.nota_con_iva,
+        ventaOriginal.iva_porcentaje,
+        ventaOriginal.iva_usd,
+        ventaOriginal.iva_bs,
+        ventaOriginal.iva_usdt,
+        ventaOriginal.total_usd,
+        ventaOriginal.total_bs,
+        ventaOriginal.total_usdt
+      )
+
+    const nuevaVentaId = info.lastInsertRowid
+    const insertarDetalle = db.prepare(
+      `INSERT INTO venta_detalle
+         (venta_id, precio_id, cantidad, precio_unitario_usd, precio_unitario_bs, precio_unitario_usdt,
+          subtotal_usd, subtotal_bs, subtotal_usdt, margen_utilidad,
+          producto_nombre, tipo_precio_nombre)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    for (const item of itemsOriginales) {
+      insertarDetalle.run(
+        nuevaVentaId,
+        item.precio_id,
+        item.cantidad,
+        item.precio_unitario_usd,
+        item.precio_unitario_bs,
+        item.precio_unitario_usdt,
+        item.subtotal_usd,
+        item.subtotal_bs,
+        item.subtotal_usdt,
+        item.margen_utilidad,
+        item.producto_nombre,
+        item.tipo_precio_nombre
+      )
+    }
+
+    guardarConfig(db, CLAVE_CORRELATIVO.factura, String(numero + 1))
+    if (ctrlFinal) {
+      guardarConfig(db, CLAVE_CONTROL, incrementarNumeroControl(ctrlFinal))
+    }
+
+    return nuevaVentaId
+  })
+
+  const nuevaVentaId = reemitirEnTransaccion()
+  return buscarPorId(nuevaVentaId)
 }

@@ -1,11 +1,12 @@
-// El documento de venta en hoja carta (documento.printer.js →
-// construirDocumentoVenta) debe imprimir EXACTAMENTE los montos guardados en
-// la venta — los mismos que ve la pantalla — y respetar las reglas del
-// documento impreso:
-//   - Factura: título FACTURA + XXXX (sin prefijo T-), líneas SIN IVA, Subtotal/IVA/TOTAL en Bs.
-//   - Nota de entrega: título NOTA DE ENTREGA + NE-XXXX, solo TOTAL (sin IVA).
-//   - ORIGINAL: "Gracias por su compra". COPIA: líneas de firma.
-//   - El encabezado lleva los datos del negocio configurados.
+// El documento de venta (documento.printer.js → construirDocumentoVenta)
+// debe imprimir EXACTAMENTE los montos guardados en la venta — los mismos que
+// ve la pantalla — y respetar las reglas de cada documento impreso:
+//   - Factura preimpresa (forma libre 216 × 155 mm): padding 38/12/25/12 mm,
+//     título FACTURA + XXXX (sin "Nro."), cliente y líneas SIN IVA +
+//     Subtotal/IVA/TOTAL en Bs; sin datos del negocio, sin ORIGINAL/COPIA,
+//     sin "Gracias por su compra" y sin número de control en el papel.
+//   - Nota de entrega (carta): título NOTA DE ENTREGA + NE-XXXX, solo TOTAL
+//     (sin IVA), con encabezado del negocio y bloque de recepción.
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 
@@ -34,7 +35,8 @@ afterEach(() => {
   db = null
 })
 
-function preparar({ tipoDocumento = 'factura', notaMoneda, notaConIva } = {}) {
+function preparar({ tipoDocumento = 'factura', notaMoneda, notaConIva, numeroTicket, numeroControl } = {}) {
+  db?.close()
   db = nuevaBaseEnMemoria()
   guardarNegocio(NEGOCIO)
   const usuarioId = db.prepare("SELECT id FROM usuarios WHERE usuario = 'admin'").get().id
@@ -59,26 +61,37 @@ function preparar({ tipoDocumento = 'factura', notaMoneda, notaConIva } = {}) {
     tipoDocumento,
     notaMoneda,
     notaConIva,
+    numeroTicket,
+    numeroControl,
     items: [{ precioId: precio.id, cantidad: 2 }]
   })
   return datosTicketVenta(venta.id)
 }
 
-test('factura en carta: encabezado del negocio, montos guardados y ORIGINAL', () => {
-  const { venta, items, negocio } = preparar()
+test('factura preimpresa (forma libre 216x155mm): montos guardados en Bs, sin membrete ni control', () => {
+  const { venta, items, negocio } = preparar({ numeroControl: '00-000015' })
 
   const html = construirDocumentoVenta({ venta, items, negocio, copia: 'original' })
 
-  assert.ok(html.includes('size: Letter'), 'la página es hoja carta')
-  assert.ok(html.includes('FACTURA'), 'es una factura')
+  assert.ok(html.includes('216mm 155mm'), 'tamaño de página preimpresa 216mm 155mm')
+  assert.ok(html.includes('padding: 38mm 12mm 25mm 12mm'), 'padding reservado para encabezado y pie preimpresos')
+  assert.ok(html.includes('pagina-factura-preimpresa'), 'body marcado como factura preimpresa')
   assert.equal(venta.numero_ticket, '0001', 'correlativo de factura sin prefijo T-')
-  assert.ok(html.includes(`<div class="nro">${venta.numero_ticket}</div>`), 'factura muestra solo el correlativo sin "Nro."')
+  assert.equal(venta.numero_control, '00-000015', 'número de control guardado en la venta')
+  assert.ok(
+    html.includes(`<div class="doc-titulo">FACTURA ${venta.numero_ticket}</div>`),
+    'título FACTURA + correlativo sin "Nro."'
+  )
   assert.ok(!html.includes(`Nro. ${venta.numero_ticket}`), 'factura no debe llevar "Nro."')
-  assert.ok(html.includes('ORIGINAL'), 'rotulada como ORIGINAL')
-  assert.ok(html.includes('Gracias por su compra'), 'la original despide al cliente')
 
-  // Datos del negocio configurados en el encabezado
-  for (const campo of Object.values(NEGOCIO)) assert.ok(html.includes(campo), `falta ${campo}`)
+  // NO imprime datos del negocio, ni ORIGINAL/COPIA, ni despedida, ni número de control en el papel
+  for (const campo of Object.values(NEGOCIO)) {
+    assert.ok(!html.includes(campo), `no debe imprimir dato del negocio: ${campo}`)
+  }
+  assert.ok(!html.includes('ORIGINAL'), 'no imprime rótulo ORIGINAL')
+  assert.ok(!html.includes('COPIA'), 'no imprime rótulo COPIA')
+  assert.ok(!html.includes('Gracias por su compra'), 'no imprime "Gracias por su compra"')
+  assert.ok(!html.includes('00-000015'), 'no imprime número de control en el papel')
 
   // Cliente con su documento
   assert.ok(html.includes('Cliente Prueba'), 'nombre del cliente')
@@ -94,14 +107,19 @@ test('factura en carta: encabezado del negocio, montos guardados y ORIGINAL', ()
   assert.ok(!html.includes('Tasa BCV') && !html.includes('Binance'), 'sin fila de tasas')
 })
 
-test('la COPIA lleva rótulo COPIA y zona de firma, sin "Gracias"', () => {
-  const { venta, items, negocio } = preparar()
+test('factura preimpresa con copia="copia" tampoco imprime rótulos ORIGINAL/COPIA, firma ni membrete', () => {
+  const { venta, items, negocio } = preparar({ numeroControl: '00-000022' })
   const html = construirDocumentoVenta({ venta, items, negocio, copia: 'copia' })
 
-  assert.ok(html.includes('>COPIA<'), 'rotulada como COPIA')
+  assert.ok(html.includes('pagina-factura-preimpresa'), 'usa plantilla preimpresa')
+  assert.ok(!html.includes('COPIA'), 'sin rótulo COPIA')
   assert.ok(!html.includes('ORIGINAL'), 'sin rótulo ORIGINAL')
-  assert.ok(html.includes('Recibido por'), 'línea de firma')
-  assert.ok(!html.includes('Gracias por su compra'), 'la copia es de la tienda')
+  assert.ok(!html.includes('Recibido por'), 'sin zona de firma')
+  assert.ok(!html.includes('Gracias por su compra'), 'sin "Gracias por su compra"')
+  assert.ok(!html.includes('00-000022'), 'sin número de control en el papel')
+  for (const campo of Object.values(NEGOCIO)) {
+    assert.ok(!html.includes(campo), `sin dato del negocio: ${campo}`)
+  }
 })
 
 test('nota de entrega: montos en $, sin IVA/método/tasas, con bloque de recepción', () => {
@@ -147,16 +165,26 @@ test('nota de entrega en Bs y sin IVA: montos en bolívares (la base) y nada de 
 })
 
 test('el texto del documento escapa HTML de datos del negocio y del cliente', () => {
-  const { venta, items } = preparar()
-  const html = construirDocumentoVenta({
-    venta: { ...venta, cliente_nombre: 'A&B <Repuestos>' },
+  const { venta: factura, items } = preparar()
+  const htmlFactura = construirDocumentoVenta({
+    venta: { ...factura, cliente_nombre: 'A&B <Repuestos>' },
     items,
     negocio: { nombre: 'El <Taller> & Cía' },
     copia: 'original'
   })
-  assert.ok(html.includes('A&amp;B &lt;Repuestos&gt;'), 'cliente escapado')
-  assert.ok(html.includes('El &lt;Taller&gt; &amp; Cía'), 'negocio escapado')
-  assert.ok(!html.includes('A&B <Repuestos>'), 'sin HTML crudo')
+  assert.ok(htmlFactura.includes('A&amp;B &lt;Repuestos&gt;'), 'cliente escapado en factura')
+  assert.ok(!htmlFactura.includes('A&B <Repuestos>'), 'sin HTML crudo en factura')
+
+  const { venta: nota, items: itemsNota } = preparar({ tipoDocumento: 'nota_entrega' })
+  const htmlNota = construirDocumentoVenta({
+    venta: { ...nota, cliente_nombre: 'A&B <Repuestos>' },
+    items: itemsNota,
+    negocio: { nombre: 'El <Taller> & Cía' },
+    copia: 'original'
+  })
+  assert.ok(htmlNota.includes('A&amp;B &lt;Repuestos&gt;'), 'cliente escapado en nota')
+  assert.ok(htmlNota.includes('El &lt;Taller&gt; &amp; Cía'), 'negocio escapado en nota')
+  assert.ok(!htmlNota.includes('A&B <Repuestos>'), 'sin HTML crudo en nota')
 })
 
 test('datosTicketVenta incluye el bloque negocio para imprimir igual en cualquier PC', () => {

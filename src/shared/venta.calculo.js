@@ -13,6 +13,7 @@
 // Totales de la venta = suma de las líneas (subtotal, IVA y total).
 
 export const MONEDAS = ['usd', 'bs', 'usdt']
+export const MAX_ITEMS_FACTURA = 10
 
 export function r2(n) {
   return Math.round(n * 100) / 100

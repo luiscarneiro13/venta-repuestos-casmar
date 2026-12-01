@@ -124,6 +124,47 @@ const CSS = `
   .resumen { margin-top: 8px }
 `
 
+// Plantilla para factura preimpresa en forma libre (216 × 155 mm):
+// respeta 38 mm de encabezado preimpreso y 25 mm de pie preimpreso.
+const CSS_FACTURA_PREIMPRESA = `
+  @page { size: 216mm 155mm; margin: 0 }
+  * { box-sizing: border-box }
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 0; color: #111; font-size: 10.5px }
+  .hoja {
+    width: 216mm;
+    height: 155mm;
+    padding: 38mm 12mm 25mm 12mm;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .cabecera-preimpresa {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-top: 3mm;
+    font-size: 10.5px;
+    line-height: 1.25;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #ccc;
+  }
+  .cabecera-preimpresa span.etq { color: #555 }
+  .cabecera-preimpresa .col-izq { flex: 1; min-width: 0 }
+  .cabecera-preimpresa .col-der { text-align: right; white-space: nowrap }
+  .cabecera-preimpresa .doc-titulo { font-weight: 700; font-size: 11.5px; letter-spacing: .3px }
+  .cuerpo-items { flex: 1; display: flex; flex-direction: column; min-height: 0 }
+  table.items { width: 100%; border-collapse: collapse; margin-top: 4px }
+  table.items th { border-bottom: 1.5px solid #222; text-align: left; padding: 2px 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .3px }
+  table.items td { border-bottom: 1px solid #e0e0e0; padding: 2px 5px; vertical-align: top; font-size: 10px; line-height: 1.15 }
+  table.items td.num { text-align: right; white-space: nowrap }
+  table.items th.num { text-align: center; white-space: nowrap }
+  table.items td.cant, table.items th.cant { text-align: center; white-space: nowrap }
+  .totales { margin-top: auto; padding-top: 4px; margin-left: auto; width: 68mm; font-size: 10.5px }
+  .totales .fila { display: flex; justify-content: space-between; padding: 1.5px 0 }
+  .totales .total { border-top: 1.5px solid #222; font-weight: 700; font-size: 12px; padding-top: 3px; margin-top: 2px }
+`
+
 function pagina(contenido, titulo = 'Documento', claseBody = '') {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${CSS}</style></head><body${claseBody ? ` class="${claseBody}"` : ''}>${contenido}</body></html>`
 }
@@ -182,6 +223,33 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
     <div class="fila total"><span>TOTAL Bs</span><span>${formatearBs(venta.total_bs)} Bs</span></div>`
 
   const metodoPago = venta.metodo_pago === 'usdt' ? 'USDT · Divisas' : 'Bolívares (Bs)'
+
+  // Factura preimpresa en forma libre (216 × 155 mm): una sola hoja sin
+  // membrete, control, rótulo ORIGINAL/COPIA ni pie (vienen preimpresos).
+  if (!esNota) {
+    const htmlFactura = `<section class="hoja">
+      <div class="cabecera-preimpresa">
+        <div class="col-izq">
+          <div><span class="etq">Cliente:</span> <strong>${cliente}</strong></div>
+          ${clienteExtra ? `<div><span class="etq">${clienteExtra}</span></div>` : ''}
+        </div>
+        <div class="col-der">
+          <div class="doc-titulo">FACTURA ${esc(venta.numero_ticket)}</div>
+          <div>${esc(formatearFechaHora(venta.creado_en))}</div>
+        </div>
+      </div>
+      <div class="cuerpo-items">
+        <table class="items">
+          <thead><tr><th class="cant" style="width:12mm">Cant.</th><th>Descripción</th><th class="num" style="width:28mm">Precio Unit.</th><th class="num" style="width:28mm">Importe</th></tr></thead>
+          <tbody>${items.map(renderFila).join('')}</tbody>
+        </table>
+        <div class="totales">${filasTotales}</div>
+      </div>
+    </section>`
+
+    return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(`${tituloDoc} ${venta.numero_ticket}`)}</title><style>${CSS_FACTURA_PREIMPRESA}</style></head><body class="pagina-factura-preimpresa">${htmlFactura}</body></html>`
+  }
+
   const totalUsdt = !esNota && venta.metodo_pago === 'usdt' && venta.total_usdt != null
     ? `Total USDT: <strong>${formatearUsdt(venta.total_usdt)} USDT</strong>`
     : ''
@@ -372,6 +440,7 @@ export async function enviarDocumentoAImpresora({ html, nombreImpresora, documen
         {
           silent: true,
           printBackground: true,
+          preferCSSPageSize: true,
           deviceName: nombreImpresora,
           pageSize: 'Letter',
           margins: { marginType: 'none' },

@@ -27,5 +27,6 @@ nsis:
   createDesktopShortcut: always
   oneClick: false
   allowToChangeInstallationDirectory: true
+  include: build/installer.nsh
 portable:
   artifactName: ${name}-${version}-portable.${ext}

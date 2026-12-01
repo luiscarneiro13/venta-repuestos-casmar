@@ -96,7 +96,8 @@ export function reiniciarBaseDeDatos() {
         `DELETE FROM configuracion WHERE clave IN (
           'correlativo_factura_siguiente',
           'correlativo_nota_entrega_siguiente',
-          'correlativo_presupuesto_siguiente'
+          'correlativo_presupuesto_siguiente',
+          'correlativo_control_siguiente'
         )`
       ).run()
     })()

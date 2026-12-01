@@ -1,4 +1,11 @@
-import { getDb } from './connection.js'
+import { existsSync, mkdirSync } from 'node:fs'
+import { getDb, getDbPath } from './connection.js'
+
+function timestampLocal() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
 
 // Se importan como texto (Vite ?raw) para quedar embebidas en el build
 // y no depender de copiar archivos sueltos dentro del .asar empaquetado.
@@ -27,6 +34,22 @@ export function runMigrations() {
 
   const pendientes = migraciones.filter((m) => !aplicadas.has(m.nombre))
   if (pendientes.length === 0) return
+
+  if (process.platform === 'win32') {
+    const rutaActual = getDbPath()
+    if (rutaActual && rutaActual !== ':memory:' && existsSync(rutaActual)) {
+      try {
+        const dirBackup = 'C:\\backups-db'
+        mkdirSync(dirBackup, { recursive: true })
+        const stamp = timestampLocal()
+        const destino = `${dirBackup}\\venta-repuestos-pre-migracion-${stamp}.db`
+        db.exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`)
+        console.log(`[db] respaldo previo a migración guardado en: ${destino}`)
+      } catch (err) {
+        console.warn('[db] no se pudo crear respaldo previo a migración:', err?.message || err)
+      }
+    }
+  }
 
   // Las migraciones pueden reconstruir tablas (DROP + CREATE + INSERT) que
   // disparan validaciones de FK si foreign_keys está activo. Se desactivan

@@ -96,10 +96,10 @@ export async function imprimirPrueba() {
 // `copias`: 1 = solo ORIGINAL; 2 = ORIGINAL + COPIA (la copia lleva línea de
 // firma). Nunca lanza: el resultado se devuelve para que la UI avise si no
 // se pudo imprimir.
-export async function imprimirTicketsVenta(ventaId, copias = 2) {
+export async function imprimirTicketsVenta(ventaId, copias = 2, rotulo = null) {
   const datos = datosTicketVenta(ventaId)
   if (!datos) return { ok: false, error: 'La venta no existe' }
-  return imprimirDocumentosVentaLocal(datos, obtenerConfiguracion(), copias)
+  return imprimirDocumentosVentaLocal(datos, obtenerConfiguracion(), copias, rotulo)
 }
 
 export async function descargarPdfVenta(ventaId) {

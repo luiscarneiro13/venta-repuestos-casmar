@@ -62,10 +62,10 @@ function registrarImpresoraLocal() {
     return imprimirPruebaLocal({ nombre: cfgImpresora().nombre, negocio })
   })
 
-  reemplazar('impresora:imprimirVenta', async (_event, ventaId, copias) => {
+  reemplazar('impresora:imprimirVenta', async (_event, ventaId, copias, rotulo) => {
     const datos = await invocarRemoto('impresora:datosTicketVenta', [ventaId])
     if (!datos) return { ok: false, error: 'La venta no existe' }
-    return imprimirDocumentosVentaLocal(datos, cfgImpresora(), copias)
+    return imprimirDocumentosVentaLocal(datos, cfgImpresora(), copias, rotulo)
   })
 
   reemplazar('impresora:previsualizar', async (_event, ventaId) => {

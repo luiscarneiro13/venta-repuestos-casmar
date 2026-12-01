@@ -16,4 +16,9 @@ export function registerVentasIpc() {
   registrar('ventas:siguienteCorrelativo', (_event, tipoDocumento) =>
     ventasService.obtenerSiguienteCorrelativo(tipoDocumento)
   )
+  registrar('ventas:siguienteControl', () => ventasService.obtenerSiguienteControl())
+  registrar(
+    'ventas:reemitirFactura',
+    conPermiso('ventas.crear', (_event, datos) => ventasService.reemitirFactura(datos))
+  )
 }

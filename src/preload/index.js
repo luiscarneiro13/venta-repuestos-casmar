@@ -78,7 +78,9 @@ const api = {
     crear: (venta) => ipcRenderer.invoke('ventas:crear', venta),
     detalle: (id) => ipcRenderer.invoke('ventas:detalle', id),
     anular: (id, motivo, usuarioId) => ipcRenderer.invoke('ventas:anular', id, motivo, usuarioId),
-    siguienteCorrelativo: (tipoDocumento) => ipcRenderer.invoke('ventas:siguienteCorrelativo', tipoDocumento)
+    siguienteCorrelativo: (tipoDocumento) => ipcRenderer.invoke('ventas:siguienteCorrelativo', tipoDocumento),
+    siguienteControl: () => ipcRenderer.invoke('ventas:siguienteControl'),
+    reemitirFactura: (datos) => ipcRenderer.invoke('ventas:reemitirFactura', datos)
   },
   presupuestos: {
     siguienteCodigo: () => ipcRenderer.invoke('presupuestos:siguienteCodigo'),
@@ -94,7 +96,7 @@ const api = {
     guardar: (datos) => ipcRenderer.invoke('impresora:guardar', datos),
     listar: () => ipcRenderer.invoke('impresora:listar'),
     probar: () => ipcRenderer.invoke('impresora:probar'),
-    imprimirVenta: (ventaId, copias) => ipcRenderer.invoke('impresora:imprimirVenta', ventaId, copias),
+    imprimirVenta: (ventaId, copias, rotulo) => ipcRenderer.invoke('impresora:imprimirVenta', ventaId, copias, rotulo),
     descargarPdfVenta: (ventaId) => ipcRenderer.invoke('impresora:descargarPdfVenta', ventaId),
     previsualizar: (ventaId) => ipcRenderer.invoke('impresora:previsualizar', ventaId),
     imprimirReporteCierre: (cajaId, usuarioNombre) =>
