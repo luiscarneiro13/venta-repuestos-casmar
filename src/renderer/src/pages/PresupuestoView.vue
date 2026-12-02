@@ -407,6 +407,10 @@ async function descargarPdf(id) {
 }
 
 onMounted(async () => {
+  try {
+    const masAntigua = await window.api.ventas.fechaMasAntigua?.()
+    if (masAntigua) filtros.desde = masAntigua
+  } catch { /* sin fecha inicial */ }
   await Promise.all([
     cargarPresupuestos(),
     window.api.clientes.listar().then((r) => (clientes.value = r)).catch(() => {}),

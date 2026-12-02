@@ -53,7 +53,7 @@ const CAMPOS_CORRELATIVO = [
     clave: 'correlativo_factura_siguiente',
     etiqueta: 'factura',
     articulo: 'una',
-    formatear: (n) => String(n).padStart(4, '0'),
+    formatear: (n) => String(n).padStart(7, '0'),
     existe: (codigo) => ventasRepo.existeNumeroTicket(codigo)
   },
   {

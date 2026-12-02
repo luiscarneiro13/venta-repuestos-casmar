@@ -12,6 +12,10 @@ const METODOS_PAGO = ['bs', 'usdt']
 // 'factura' cobra el IVA configurado; 'nota_entrega' es igual pero SIN IVA.
 const TIPOS_DOCUMENTO = ['factura', 'nota_entrega']
 
+export function obtenerFechaMasAntigua() {
+  return ventasRepo.fechaMasAntigua()
+}
+
 export function listarVentas() {
   return ventasRepo.listar()
 }

@@ -2,7 +2,7 @@
 // debe imprimir EXACTAMENTE los montos guardados en la venta — los mismos que
 // ve la pantalla — y respetar las reglas de cada documento impreso:
 //   - Factura preimpresa (forma libre 216 × 155 mm): padding 38/12/25/12 mm,
-//     título FACTURA + XXXX (sin "Nro."), cliente y líneas SIN IVA +
+//     título FACTURA + XXXXXXX (sin "Nro."), cliente y líneas SIN IVA +
 //     Subtotal/IVA/TOTAL en Bs; sin datos del negocio, sin ORIGINAL/COPIA,
 //     sin "Gracias por su compra" y sin número de control en el papel.
 //   - Nota de entrega (carta): título NOTA DE ENTREGA + NE-XXXX, solo TOTAL
@@ -78,7 +78,7 @@ test('factura preimpresa (forma libre 216x155mm): montos guardados en Bs, sin me
   assert.ok(html.includes('height: 155mm'), 'alto de forma libre 155 mm')
   assert.ok(html.includes('padding: 38mm 12mm 25mm 12mm'), 'padding reservado para encabezado y pie preimpresos')
   assert.ok(html.includes('pagina-factura-preimpresa'), 'body marcado como factura preimpresa')
-  assert.equal(venta.numero_ticket, '0015', 'correlativo de factura coincide con el número de control')
+  assert.equal(venta.numero_ticket, '0000015', 'correlativo de factura coincide con el número de control')
   assert.equal(venta.numero_control, '00-000015', 'número de control guardado en la venta')
   assert.ok(
     html.includes(`<div class="doc-titulo">FACTURA ${venta.numero_ticket}</div>`),

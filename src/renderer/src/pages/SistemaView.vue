@@ -37,7 +37,7 @@
         autoincrementa automáticamente.
       </p>
       <small class="correlativo-preview" style="margin-bottom: 16px">
-        Ingresa solo el número entero, sin letras ni ceros a la izquierda (ej.: escribe <strong>45</strong> para emitir <strong>0045</strong> o <strong>1501</strong> para emitir <strong>1501</strong>; en notas de entrega el prefijo <strong>NE-</strong> se agrega solo).
+        Ingresa solo el número entero, sin letras ni ceros a la izquierda (ej.: escribe <strong>1</strong> para emitir factura <strong>0000001</strong> o <strong>45</strong> para <strong>0000045</strong>; en notas de entrega el prefijo <strong>NE-</strong> se agrega solo).
       </small>
 
       <div class="correlativos-grid">
@@ -55,7 +55,7 @@
             @input="guardadoCorrelativos = false"
           />
           <small class="correlativo-preview">
-            Saldrá como: <strong>{{ previewFormato(correlativos.factura) }}</strong> · Control: <strong>{{ previewControl(correlativos.factura) }}</strong>
+            Saldrá como: <strong>{{ previewFormato(correlativos.factura, '', 7) }}</strong> · Control: <strong>{{ previewControl(correlativos.factura) }}</strong>
           </small>
         </div>
 
@@ -190,10 +190,10 @@ const guardandoCorrelativos = ref(false)
 const guardadoCorrelativos = ref(false)
 const errorCorrelativos = ref('')
 
-function previewFormato(valor, prefijo = '') {
+function previewFormato(valor, prefijo = '', digitos = 4) {
   const n = Number(valor)
   if (!Number.isInteger(n) || n < 1) return '—'
-  return prefijo + String(n).padStart(4, '0')
+  return prefijo + String(n).padStart(digitos, '0')
 }
 
 function previewControl(valor) {

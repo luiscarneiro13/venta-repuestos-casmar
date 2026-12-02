@@ -1,5 +1,5 @@
 // Correlativos de documentos:
-// - Facturas: 0001, 0002, … (sin prefijo T-)
+// - Facturas: 0000001, 0000002, … (7 dígitos, sin prefijo T-)
 // - Notas de entrega: NE-0001, NE-0002, …
 // - Presupuestos: 0001, 0002, …
 // - Migración 031_correlativo_sin_t.sql: limpia T-0001 → 0001 en facturas
@@ -42,11 +42,11 @@ function prepararVenta() {
   return { usuarioId, clienteId, precio }
 }
 
-test('ventasService.obtenerSiguienteCorrelativo devuelve 0001 / NE-0001 y se incrementa al crear ventas', () => {
+test('ventasService.obtenerSiguienteCorrelativo devuelve 0000001 / NE-0001 y se incrementa al crear ventas', () => {
   const { usuarioId, clienteId, precio } = prepararVenta()
 
-  assert.equal(ventasService.obtenerSiguienteCorrelativo(), '0001')
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0001')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo(), '0000001')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000001')
   assert.equal(ventasService.obtenerSiguienteCorrelativo('nota_entrega'), 'NE-0001')
 
   const f1 = ventasService.crearVenta({
@@ -55,8 +55,8 @@ test('ventasService.obtenerSiguienteCorrelativo devuelve 0001 / NE-0001 y se inc
     tipoDocumento: 'factura',
     items: [{ precioId: precio.id, cantidad: 1 }]
   })
-  assert.equal(f1.numero_ticket, '0001')
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0002')
+  assert.equal(f1.numero_ticket, '0000001')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000002')
   assert.equal(ventasService.obtenerSiguienteCorrelativo('nota_entrega'), 'NE-0001')
 
   const n1 = ventasService.crearVenta({
@@ -67,7 +67,7 @@ test('ventasService.obtenerSiguienteCorrelativo devuelve 0001 / NE-0001 y se inc
   })
   assert.equal(n1.numero_ticket, 'NE-0001')
   assert.equal(ventasService.obtenerSiguienteCorrelativo('nota_entrega'), 'NE-0002')
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0002')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000002')
 
   const f2 = ventasService.crearVenta({
     clienteId,
@@ -75,8 +75,8 @@ test('ventasService.obtenerSiguienteCorrelativo devuelve 0001 / NE-0001 y se inc
     tipoDocumento: 'factura',
     items: [{ precioId: precio.id, cantidad: 1 }]
   })
-  assert.equal(f2.numero_ticket, '0002')
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0003')
+  assert.equal(f2.numero_ticket, '0000002')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000003')
 
   assert.throws(() => ventasService.obtenerSiguienteCorrelativo('presupuesto'), /tipo de documento/)
 })
@@ -143,7 +143,7 @@ test('configuracionService.obtenerCorrelativos en BD limpia devuelve 1 y formato
     factura: 1,
     nota_entrega: 1,
     presupuesto: 1,
-    factura_formato: '0001',
+    factura_formato: '0000001',
     nota_entrega_formato: 'NE-0001',
     presupuesto_formato: '0001'
   })
@@ -161,12 +161,12 @@ test('configuracionService.guardarCorrelativos configura el siguiente correlativ
     factura: 4501,
     nota_entrega: 120,
     presupuesto: 50,
-    factura_formato: '4501',
+    factura_formato: '0004501',
     nota_entrega_formato: 'NE-0120',
     presupuesto_formato: '0050'
   })
 
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '4501')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0004501')
   assert.equal(ventasService.obtenerSiguienteCorrelativo('nota_entrega'), 'NE-0120')
   assert.equal(presupuestosService.siguienteCodigo(), '0050')
 
@@ -182,8 +182,8 @@ test('configuracionService.guardarCorrelativos configura el siguiente correlativ
     tipoDocumento: 'factura',
     items: [{ precioId: precio.id, cantidad: 1 }]
   })
-  assert.equal(f1.numero_ticket, '4501')
-  assert.equal(f2.numero_ticket, '4502')
+  assert.equal(f1.numero_ticket, '0004501')
+  assert.equal(f2.numero_ticket, '0004502')
 
   const n1 = ventasService.crearVenta({
     clienteId,
@@ -219,7 +219,7 @@ test('configuracionService.guardarCorrelativos configura el siguiente correlativ
     factura: 4503,
     nota_entrega: 122,
     presupuesto: 52,
-    factura_formato: '4503',
+    factura_formato: '0004503',
     nota_entrega_formato: 'NE-0122',
     presupuesto_formato: '0052'
   })
@@ -248,7 +248,7 @@ test('configuracionService.guardarCorrelativos valida valores inválidos y corre
     /al menos un correlativo/
   )
 
-  // Emitir documentos en 4501, NE-0120 y 0050
+  // Emitir documentos en 0004501, NE-0120 y 0050
   configuracionService.guardarCorrelativos({
     factura: 4501,
     nota_entrega: 120,
@@ -276,7 +276,7 @@ test('configuracionService.guardarCorrelativos valida valores inválidos y corre
   // Rechaza correlativos ya emitidos
   assert.throws(
     () => configuracionService.guardarCorrelativos({ factura: 4501 }),
-    /4501 ya fue usado/
+    /0004501 ya fue usado/
   )
   assert.throws(
     () => configuracionService.guardarCorrelativos({ nota_entrega: 120 }),
@@ -288,7 +288,7 @@ test('configuracionService.guardarCorrelativos valida valores inválidos y corre
   )
 })
 
-test('reiniciarBaseDeDatos limpia las claves de correlativo en configuracion y vuelve a 0001 / NE-0001 / 0001', () => {
+test('reiniciarBaseDeDatos limpia las claves de correlativo en configuracion y vuelve a 0000001 / NE-0001 / 0001', () => {
   const { usuarioId, clienteId, precio } = prepararVenta()
 
   configuracionService.guardarCorrelativos({
@@ -330,11 +330,11 @@ test('reiniciarBaseDeDatos limpia las claves de correlativo en configuracion y v
     factura: 1,
     nota_entrega: 1,
     presupuesto: 1,
-    factura_formato: '0001',
+    factura_formato: '0000001',
     nota_entrega_formato: 'NE-0001',
     presupuesto_formato: '0001'
   })
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0001')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000001')
   assert.equal(ventasService.obtenerSiguienteCorrelativo('nota_entrega'), 'NE-0001')
   assert.equal(presupuestosService.siguienteCodigo(), '0001')
 })

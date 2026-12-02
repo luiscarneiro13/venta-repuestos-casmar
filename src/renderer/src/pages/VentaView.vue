@@ -402,14 +402,14 @@
       </template>
     </BaseModal>
 
-    <BaseModal v-if="modalErrorImpresion.abierto" title="Error de impresión" @close="modalErrorImpresion.abierto = false">
+    <BaseModal v-if="modalErrorImpresion.abierto" title="Error de impresión" :cerrable="false">
       <p class="venta-registrada">La venta se registró con éxito</p>
       <p class="muted" style="margin-bottom: 10px; text-align: center">
         No se pudo imprimir la factura. Puedes reimprimirla desde Ventas del día cuando la impresora responda.
       </p>
       <p class="warning-box">{{ modalErrorImpresion.mensaje }}</p>
       <template #footer>
-        <button class="btn btn-primary" type="button" @click="modalErrorImpresion.abierto = false">Cerrar</button>
+        <button class="btn btn-primary" type="button" @click="cerrarModalErrorImpresion">Cerrar</button>
       </template>
     </BaseModal>
   </section>
@@ -704,7 +704,7 @@ const nroFacturaPreview = computed(() => {
   const m = String(modalTicket.numeroControl || '').trim().match(/(\d+)$/)
   if (m) {
     const n = Number(m[1])
-    if (Number.isInteger(n) && n >= 1) return String(n).padStart(4, '0')
+    if (Number.isInteger(n) && n >= 1) return String(n).padStart(7, '0')
   }
   return modalTicket.numeroTicket
 })
@@ -716,6 +716,12 @@ const modalErrorImpresion = reactive({ abierto: false, mensaje: '' })
 function mostrarErrorImpresion(mensaje) {
   modalErrorImpresion.mensaje = mensaje || 'Error desconocido'
   modalErrorImpresion.abierto = true
+}
+
+function cerrarModalErrorImpresion() {
+  modalErrorImpresion.abierto = false
+  modalTicket.abierto = false
+  modalTicket.pasoCopia = false
 }
 
 // Campos obligatorios marcados tras un "Finalizar venta" incompleto: se

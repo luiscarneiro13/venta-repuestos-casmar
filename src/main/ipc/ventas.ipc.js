@@ -3,6 +3,7 @@ import { conPermiso } from './permisos.js'
 import * as ventasService from '../services/ventas.service.js'
 
 export function registerVentasIpc() {
+  registrar('ventas:fechaMasAntigua', () => ventasService.obtenerFechaMasAntigua())
   registrar('ventas:listar', () => ventasService.listarVentas())
   registrar('ventas:listarHoy', () => ventasService.listarVentasDeHoy())
   registrar('ventas:totalesProductosHoy', () => ventasService.totalesProductosHoy())

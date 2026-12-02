@@ -384,15 +384,13 @@ function fechaISO(fecha) {
   return fecha.toISOString().slice(0, 10)
 }
 
-// Por defecto se cargan solo los últimos 30 días (evita traer y renderizar
-// el historial completo cada vez que se entra a la pantalla); "Limpiar
-// filtros" sí quita el rango por completo si se quiere ver todo.
+// Por defecto "desde" toma la fecha del documento más antiguo registrado
+// (factura, nota de entrega o presupuesto) y "hasta" hoy.
 const hoy = new Date()
-const hace30Dias = new Date()
-hace30Dias.setDate(hace30Dias.getDate() - 30)
+const fechaInicialDesde = ref('')
 
 const filtros = reactive({
-  desde: fechaISO(hace30Dias),
+  desde: '',
   hasta: fechaISO(hoy),
   buscar: '',
   estado: '',
@@ -463,8 +461,8 @@ async function cargarVentas() {
 }
 
 function limpiarFiltros() {
-  filtros.desde = ''
-  filtros.hasta = ''
+  filtros.desde = fechaInicialDesde.value
+  filtros.hasta = fechaISO(new Date())
   filtros.buscar = ''
   filtros.estado = ''
   filtros.documento = ''
@@ -739,7 +737,16 @@ async function confirmarControlYDescargarPdf() {
   }
 }
 
-onMounted(cargarVentas)
+onMounted(async () => {
+  try {
+    const masAntigua = await window.api.ventas.fechaMasAntigua?.()
+    if (masAntigua) {
+      fechaInicialDesde.value = masAntigua
+      filtros.desde = masAntigua
+    }
+  } catch { /* fallback sin fecha desde */ }
+  await cargarVentas()
+})
 alCambiar('ventas', () => cargarVentas().catch(() => {}))
 
 </script>

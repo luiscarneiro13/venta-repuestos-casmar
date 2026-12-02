@@ -69,6 +69,7 @@ const api = {
   categoriasProveedor: apiCategorias('categoriasProveedor'),
   categoriasProducto: apiCategorias('categoriasProducto'),
   ventas: {
+    fechaMasAntigua: () => ipcRenderer.invoke('ventas:fechaMasAntigua'),
     listar: () => ipcRenderer.invoke('ventas:listar'),
     listarHoy: () => ipcRenderer.invoke('ventas:listarHoy'),
     totalesProductosHoy: () => ipcRenderer.invoke('ventas:totalesProductosHoy'),

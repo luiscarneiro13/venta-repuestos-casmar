@@ -97,9 +97,9 @@ const CSS = `
   table.items { width: 100%; border-collapse: collapse; margin-top: 6px }
   table.items th { border-bottom: 2px solid #222; text-align: left; padding: 4px 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px }
   table.items td { border-bottom: 1px solid #e0e0e0; padding: 3.5px 6px; vertical-align: top; font-size: 10.5px; line-height: 1.2 }
-  table.items td.num { text-align: right; white-space: nowrap }
-  table.items th.num { text-align: center; white-space: nowrap }
-  table.items td.cant, table.items th.cant { text-align: center; white-space: nowrap }
+  table.items td.num { text-align: center !important; white-space: nowrap }
+  table.items th.num { text-align: center !important; white-space: nowrap }
+  table.items td.cant, table.items th.cant { text-align: center !important; white-space: nowrap }
   body.pagina-nota .hoja { padding: 11mm 16mm 10mm 16mm }
   body.pagina-nota table.items td { padding: 2.5px 6px; font-size: 10px; line-height: 1.15 }
   body.pagina-nota .recibo .linea { margin-top: 5mm }
@@ -159,9 +159,9 @@ const CSS_FACTURA_PREIMPRESA = `
   table.items { width: 100%; border-collapse: collapse; margin-top: 4px }
   table.items th { border-bottom: 1.5px solid #222; text-align: left; padding: 2px 5px; font-size: 10px; text-transform: uppercase; letter-spacing: .3px }
   table.items td { border-bottom: 1px solid #e0e0e0; padding: 2px 5px; vertical-align: top; font-size: 10px; line-height: 1.15 }
-  table.items td.num { text-align: right; white-space: nowrap }
-  table.items th.num { text-align: center; white-space: nowrap }
-  table.items td.cant, table.items th.cant { text-align: center; white-space: nowrap }
+  table.items td.num { text-align: center !important; white-space: nowrap }
+  table.items th.num { text-align: center !important; white-space: nowrap }
+  table.items td.cant, table.items th.cant { text-align: center !important; white-space: nowrap }
   .totales { margin-top: auto; padding-top: 4px; margin-left: auto; width: 68mm; font-size: 10.5px }
   .totales .fila { display: flex; justify-content: space-between; padding: 1.5px 0 }
   .totales .total { border-top: 1.5px solid #222; font-weight: 700; font-size: 12px; padding-top: 3px; margin-top: 2px }
@@ -229,6 +229,8 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
   // Factura preimpresa en forma libre (216 × 155 mm): una sola hoja sin
   // membrete, control, rótulo ORIGINAL/COPIA ni pie (vienen preimpresos).
   if (!esNota) {
+    const nroRaw = String(venta.numero_ticket ?? '').trim()
+    const nroFactura = /^\d+$/.test(nroRaw) ? nroRaw.padStart(7, '0') : nroRaw
     const htmlFactura = `<section class="hoja">
       <div class="cabecera-preimpresa">
         <div class="col-izq">
@@ -236,20 +238,20 @@ export function construirDocumentoVenta({ venta, items, negocio = {}, copia = 'o
           ${clienteExtra ? `<div><span class="etq">${clienteExtra}</span></div>` : ''}
         </div>
         <div class="col-der">
-          <div class="doc-titulo">FACTURA ${esc(venta.numero_ticket)}</div>
+          <div class="doc-titulo">FACTURA ${esc(nroFactura)}</div>
           <div>${esc(formatearFechaHora(venta.creado_en))}</div>
         </div>
       </div>
       <div class="cuerpo-items">
         <table class="items">
-          <thead><tr><th class="cant" style="width:12mm">Cant.</th><th>Descripción</th><th class="num" style="width:28mm">Precio Unit.</th><th class="num" style="width:28mm">Importe</th></tr></thead>
+          <thead><tr><th class="cant" style="width:12mm;text-align:center">Cant.</th><th>Descripción</th><th class="num" style="width:30mm;text-align:center">Precio Unit.</th><th class="num" style="width:30mm;text-align:center">Importe</th></tr></thead>
           <tbody>${items.map(renderFila).join('')}</tbody>
         </table>
         <div class="totales">${filasTotales}</div>
       </div>
     </section>`
 
-    return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(`${tituloDoc} ${venta.numero_ticket}`)}</title><style>${CSS_FACTURA_PREIMPRESA}</style></head><body class="pagina-factura-preimpresa">${htmlFactura}</body></html>`
+    return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(`${tituloDoc} ${nroFactura}`)}</title><style>${CSS_FACTURA_PREIMPRESA}</style></head><body class="pagina-factura-preimpresa">${htmlFactura}</body></html>`
   }
 
   const totalUsdt = !esNota && venta.metodo_pago === 'usdt' && venta.total_usdt != null
@@ -465,10 +467,14 @@ export async function descargarPdfDocumentoVenta(datos) {
   if (!documentosDisponibles() || !dialog?.showSaveDialog) {
     throw new Error(SIN_ELECTRON)
   }
-  const nro = datos?.venta?.numero_ticket || 'venta'
+  const esNota = datos?.venta?.tipo_documento === 'nota_entrega'
+  const nroRaw = String(datos?.venta?.numero_ticket || 'venta').trim()
+  const nombreArchivo = esNota
+    ? `${nroRaw}.pdf`
+    : `factura-${/^\d+$/.test(nroRaw) ? nroRaw.padStart(7, '0') : nroRaw}.pdf`
   const { canceled, filePath } = await dialog.showSaveDialog({
     title: 'Guardar documento en PDF',
-    defaultPath: `${nro}.pdf`,
+    defaultPath: nombreArchivo,
     filters: [{ name: 'Archivo PDF', extensions: ['pdf'] }]
   })
   if (canceled || !filePath) return { guardado: false }

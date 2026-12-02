@@ -109,9 +109,9 @@ test('correlativo y número de control manuales: normaliza y avanza ambos sugeri
     items: [{ precioId: precio.id, cantidad: 1 }]
   })
 
-  assert.equal(factura.numero_ticket, '0050')
+  assert.equal(factura.numero_ticket, '0000050')
   assert.equal(factura.numero_control, '00-000015')
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0051')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000051')
   assert.equal(ventasService.obtenerSiguienteControl(), '00-000016')
 })
 
@@ -128,7 +128,7 @@ test('unicidad: rechaza numeroTicket duplicado y numeroControl duplicado', () =>
     items: [{ precioId: precio.id, cantidad: 1 }]
   })
 
-  // Número de factura duplicado (tanto '50' como '0050')
+  // Número de factura duplicado (tanto '50' como '0000050')
   assert.throws(
     () =>
       ventasService.crearVenta({
@@ -147,7 +147,7 @@ test('unicidad: rechaza numeroTicket duplicado y numeroControl duplicado', () =>
         clienteId,
         usuarioId,
         tipoDocumento: 'factura',
-        numeroTicket: '0050',
+        numeroTicket: '0000050',
         numeroControl: '00-000016',
         items: [{ precioId: precio.id, cantidad: 1 }]
       }),
@@ -194,7 +194,7 @@ test('reemisión por hoja dañada: anula original, crea reemplazo sin tocar stoc
     items: [{ precioId: precio.id, cantidad: 2 }]
   })
 
-  assert.equal(original.numero_ticket, '0050')
+  assert.equal(original.numero_ticket, '0000050')
   assert.equal(original.numero_control, '00-000015')
   assert.equal(inventarioRepo.saldoActual(productoId), 48, 'stock descontado 50 -> 48')
 
@@ -202,22 +202,22 @@ test('reemisión por hoja dañada: anula original, crea reemplazo sin tocar stoc
 
   const reemitida = ventasService.reemitirFactura({
     ventaId: original.id,
-    nuevoNumeroTicket: '0051',
+    nuevoNumeroTicket: '0000051',
     nuevoNumeroControl: '00-000016',
     usuarioId
   })
 
-  // Original queda anulada con motivo mencionando la nueva factura 0051
+  // Original queda anulada con motivo mencionando la nueva factura 0000051
   const originalActualizada = ventasRepo.buscarPorId(original.id)
   assert.equal(originalActualizada.estado, 'anulada')
   assert.ok(
-    originalActualizada.anulado_motivo && originalActualizada.anulado_motivo.includes('0051'),
-    `motivo debe mencionar 0051 (fue: ${originalActualizada.anulado_motivo})`
+    originalActualizada.anulado_motivo && originalActualizada.anulado_motivo.includes('0000051'),
+    `motivo debe mencionar 0000051 (fue: ${originalActualizada.anulado_motivo})`
   )
 
   // Reemplazo queda activa, vinculada y con mismos montos e ítems
   assert.equal(reemitida.estado, 'activa')
-  assert.equal(reemitida.numero_ticket, '0051')
+  assert.equal(reemitida.numero_ticket, '0000051')
   assert.equal(reemitida.numero_control, '00-000016')
   assert.equal(reemitida.reemplaza_venta_id, original.id)
   assert.equal(reemitida.cliente_id, original.cliente_id)
@@ -236,8 +236,8 @@ test('reemisión por hoja dañada: anula original, crea reemplazo sin tocar stoc
   // El inventario permanece intacto en 48 (sin doble descuento ni devolución)
   assert.equal(inventarioRepo.saldoActual(productoId), 48, 'stock debe seguir exactamente en 48')
 
-  // Los siguientes sugeridos avanzan a 0052 y 00-000017
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0052')
+  // Los siguientes sugeridos avanzan a 0000052 y 00-000017
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000052')
   assert.equal(ventasService.obtenerSiguienteControl(), '00-000017')
 })
 
@@ -345,7 +345,7 @@ test('reiniciarBaseDeDatos limpia correlativo_control_siguiente y obtenerSiguien
     'correlativo_control_siguiente debe eliminarse al reiniciar BD'
   )
   assert.equal(ventasService.obtenerSiguienteControl(), '00-000001')
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0001')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000001')
 })
 
 test('eliminarFactura activa: borra factura y detalle, devuelve stock exacto y no deja movimientos huérfanos', () => {
@@ -424,7 +424,7 @@ test('eliminarFactura ya anulada: desaparece por completo y el stock sigue exact
   assert.equal(inventarioRepo.saldoActual(productoId), 50, 'el stock debe seguir exactamente en 50')
 })
 
-test('eliminar todas las facturas de prueba y reiniciar correlativo a 1: siguientes facturas salen 0001/00-000001 y 0002/00-000002', () => {
+test('eliminar todas las facturas de prueba y reiniciar correlativo a 1: siguientes facturas salen 0000001/00-000001 y 0000002/00-000002', () => {
   const { usuarioId, clienteId, productos } = prepararBase({ stockInicial: 50 })
   const { precio } = productos[0]
 
@@ -440,15 +440,15 @@ test('eliminar todas las facturas de prueba y reiniciar correlativo a 1: siguien
     tipoDocumento: 'factura',
     items: [{ precioId: precio.id, cantidad: 1 }]
   })
-  assert.equal(f1.numero_ticket, '0001')
-  assert.equal(f2.numero_ticket, '0002')
+  assert.equal(f1.numero_ticket, '0000001')
+  assert.equal(f2.numero_ticket, '0000002')
 
   ventasService.eliminarFactura(f1.id)
   ventasService.eliminarFactura(f2.id)
 
   configuracionService.guardarCorrelativos({ factura: 1 })
 
-  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0001')
+  assert.equal(ventasService.obtenerSiguienteCorrelativo('factura'), '0000001')
   assert.equal(ventasService.obtenerSiguienteControl(), '00-000001')
 
   const nueva1 = ventasService.crearVenta({
@@ -464,9 +464,9 @@ test('eliminar todas las facturas de prueba y reiniciar correlativo a 1: siguien
     items: [{ precioId: precio.id, cantidad: 1 }]
   })
 
-  assert.equal(nueva1.numero_ticket, '0001')
+  assert.equal(nueva1.numero_ticket, '0000001')
   assert.equal(nueva1.numero_control, '00-000001')
-  assert.equal(nueva2.numero_ticket, '0002')
+  assert.equal(nueva2.numero_ticket, '0000002')
   assert.equal(nueva2.numero_control, '00-000002')
 })
 

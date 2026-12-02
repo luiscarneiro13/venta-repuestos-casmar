@@ -20,6 +20,9 @@ const SELECT_VENTA = `
 // Correlativo independiente por tipo de documento: facturas 0001…,
 // notas de entrega NE-0001….
 const PREFIJO_DOCUMENTO = { factura: '', nota_entrega: 'NE-' }
+const DIGITOS_DOCUMENTO = { factura: 7, nota_entrega: 4 }
+const formatearNumeroDocumento = (tipoDocumento, n) =>
+  (PREFIJO_DOCUMENTO[tipoDocumento] ?? '') + String(n).padStart(DIGITOS_DOCUMENTO[tipoDocumento] ?? 4, '0')
 const CLAVE_CORRELATIVO = {
   factura: 'correlativo_factura_siguiente',
   nota_entrega: 'correlativo_nota_entrega_siguiente'
@@ -92,7 +95,7 @@ function validarNumeroFacturaManual(db, numeroTicket) {
   if (!Number.isInteger(n) || n < 1) {
     throw new Error('El número de factura debe ser un número entero mayor o igual a 1.')
   }
-  const formato = String(n).padStart(4, '0')
+  const formato = formatearNumeroDocumento('factura', n)
   if (db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(formato)) {
     throw new Error(`El número de factura ${formato} ya existe.`)
   }
@@ -144,11 +147,11 @@ function resolverSiguienteNumero(db, tipoDocumento = 'factura') {
   }
 
   const existeStmt = db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?')
-  while (existeStmt.get(prefijo + String(n).padStart(4, '0'))) {
+  while (existeStmt.get(formatearNumeroDocumento(tipoDocumento, n))) {
     n++
   }
 
-  return { numero: n, formato: prefijo + String(n).padStart(4, '0') }
+  return { numero: n, formato: formatearNumeroDocumento(tipoDocumento, n) }
 }
 
 export function siguienteCorrelativo(tipoDocumento = 'factura') {
@@ -171,6 +174,20 @@ export function existeNumeroControl(numeroControl) {
   const ctrl = normalizarNumeroControl(numeroControl)
   if (!ctrl) return false
   return Boolean(getDb().prepare('SELECT 1 FROM ventas WHERE numero_control = ?').get(ctrl))
+}
+
+export function fechaMasAntigua() {
+  const db = getDb()
+  const fila = db
+    .prepare(
+      `SELECT MIN(fecha) AS fecha FROM (
+         SELECT MIN(date(creado_en, 'localtime')) AS fecha FROM ventas
+         UNION ALL
+         SELECT MIN(fecha) AS fecha FROM presupuestos
+       ) WHERE fecha IS NOT NULL AND TRIM(fecha) != ''`
+    )
+    .get()
+  return fila?.fecha || null
 }
 
 export function listar() {
@@ -338,11 +355,9 @@ function ticketDesdeControl(db, ctrlFinal) {
   if (m) {
     const n = Number(m[1])
     if (Number.isInteger(n) && n >= 1) {
-      const fmt = String(n).padStart(4, '0')
+      const fmt = formatearNumeroDocumento('factura', n)
       const existeFmt = Boolean(db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(fmt))
       if (!existeFmt) return { numero: n, formato: fmt }
-      const existeCtrl = Boolean(db.prepare('SELECT 1 FROM ventas WHERE numero_ticket = ?').get(ctrlFinal))
-      if (!existeCtrl) return { numero: n, formato: ctrlFinal }
     }
   }
   return resolverSiguienteNumero(db, 'factura')

@@ -150,7 +150,7 @@ test('facturas y notas de entrega llevan correlativos independientes', () => {
     crearVenta({ clienteId, usuarioId, tipoDocumento, items: [{ precioId: precio.id, cantidad: 1 }] }).numero_ticket
   assert.deepEqual(
     [vender('factura'), vender('nota_entrega'), vender('nota_entrega'), vender('factura')],
-    ['0001', 'NE-0001', 'NE-0002', '0002']
+    ['0000001', 'NE-0001', 'NE-0002', '0000002']
   )
   assert.throws(() => vender('presupuesto'), /tipo de documento/)
 })
@@ -194,11 +194,11 @@ test('ticket de la nota: encabezado NOTA DE ENTREGA, sin líneas de IVA y solo b
   }
 })
 
-test('ticket de factura sigue igual (Ticket 0001, con Subtotal e IVA)', () => {
+test('ticket de factura sigue igual (Ticket 0000001, con Subtotal e IVA)', () => {
   const { usuarioId, clienteId, precio } = preparar()
   const venta = crearVenta({ clienteId, usuarioId, items: [{ precioId: precio.id, cantidad: 1 }] })
   const texto = construirTicketVenta({ venta, items: ventasRepo.detalleDeVenta(venta.id) }).preview()
-  assert.ok(texto.includes('Ticket 0001'))
+  assert.ok(texto.includes('Ticket 0000001'))
   assert.ok(!texto.includes('NOTA DE ENTREGA'))
   assert.ok(/IVA 16%/.test(texto))
 })

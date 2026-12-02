@@ -107,6 +107,15 @@
             <td style="white-space: nowrap">
               <button class="icon-btn" title="Ver venta" @click="verVenta(v)">👁</button>
               <button
+                v-if="v.estado === 'activa'"
+                class="icon-btn"
+                title="Reimprimir"
+                @click="verVenta(v)"
+              >
+                🖨
+              </button>
+              <button class="icon-btn" title="Descargar PDF" @click="descargarPdfVenta(v.id)">📄</button>
+              <button
                 v-if="v.estado !== 'anulada' && puedeAnular"
                 class="icon-btn icon-btn-danger"
                 title="Anular venta"
@@ -339,6 +348,33 @@
           @click="ejecutarEliminacion"
         >
           {{ confirmarEliminar.eliminando ? 'Eliminando…' : 'Sí, eliminar' }}
+        </button>
+      </template>
+    </BaseModal>
+
+    <BaseModal v-if="modalControlPdf.abierto" title="Número de control requerido" @close="modalControlPdf.abierto = false">
+      <p class="muted" style="margin-top: 0">
+        La factura <strong>{{ modalControlPdf.venta?.numero_ticket }}</strong> aún no tiene número de control registrado.
+        Indícalo antes de generar el PDF.
+      </p>
+      <div class="login-field" style="margin-bottom: 0">
+        <label class="field-label" for="pdf-nro-control-hoy">Nro. Control</label>
+        <input
+          id="pdf-nro-control-hoy"
+          v-model="modalControlPdf.numeroControl"
+          class="input num"
+          placeholder="00-000001"
+          :disabled="modalControlPdf.guardando"
+          @keyup.enter="confirmarControlYDescargarPdf"
+        />
+      </div>
+      <p v-if="modalControlPdf.error" class="warning-box" style="margin-top: 10px">{{ modalControlPdf.error }}</p>
+      <template #footer>
+        <button class="btn btn-outline" type="button" :disabled="modalControlPdf.guardando" @click="modalControlPdf.abierto = false">
+          Cancelar
+        </button>
+        <button class="btn btn-primary" type="button" :disabled="modalControlPdf.guardando" @click="confirmarControlYDescargarPdf">
+          {{ modalControlPdf.guardando ? 'Guardando…' : 'Guardar y descargar PDF' }}
         </button>
       </template>
     </BaseModal>
@@ -587,6 +623,53 @@ async function reimprimirVenta() {
 const confirmarAnular = reactive({ abierto: false, venta: null })
 const modalAnular = reactive({ abierto: false, venta: null, motivo: '', guardando: false, error: '' })
 const confirmarEliminar = reactive({ abierto: false, venta: null, eliminando: false, error: '' })
+const modalControlPdf = reactive({
+  abierto: false,
+  venta: null,
+  numeroControl: '',
+  guardando: false,
+  error: ''
+})
+
+async function descargarPdfVenta(ventaId) {
+  error.value = ''
+  const venta = ventas.value.find((v) => v.id === ventaId) || (modalVer.venta?.id === ventaId ? modalVer.venta : null)
+  if (venta && venta.tipo_documento !== 'nota_entrega' && !String(venta.numero_control || '').trim()) {
+    modalControlPdf.venta = venta
+    modalControlPdf.numeroControl = controlDesdeTicket(venta)
+    modalControlPdf.error = ''
+    modalControlPdf.guardando = false
+    modalControlPdf.abierto = true
+    return
+  }
+  try {
+    await window.api.impresora.descargarPdfVenta(ventaId)
+  } catch (e) {
+    error.value = mensajeError(e)
+  }
+}
+
+async function confirmarControlYDescargarPdf() {
+  if (!modalControlPdf.venta) return
+  const ctrl = String(modalControlPdf.numeroControl || '').trim()
+  if (!ctrl) {
+    modalControlPdf.error = 'Indica un número de control antes de descargar el PDF.'
+    return
+  }
+  modalControlPdf.guardando = true
+  modalControlPdf.error = ''
+  try {
+    await window.api.ventas.asignarControl(modalControlPdf.venta.id, ctrl)
+    const ventaId = modalControlPdf.venta.id
+    modalControlPdf.abierto = false
+    await cargarVentasDeHoy()
+    await window.api.impresora.descargarPdfVenta(ventaId)
+  } catch (e) {
+    modalControlPdf.error = mensajeError(e)
+  } finally {
+    modalControlPdf.guardando = false
+  }
+}
 
 function pedirEliminar(venta) {
   confirmarEliminar.abierto = true

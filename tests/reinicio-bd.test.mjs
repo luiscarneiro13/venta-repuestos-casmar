@@ -85,7 +85,7 @@ test('el reinicio borra la actividad y conserva el catálogo cargado', () => {
   assert.ok(contar('tipos_precio') >= 3)
 })
 
-test('después del reinicio se puede operar de nuevo (nueva venta 0001)', () => {
+test('después del reinicio se puede operar de nuevo (nueva venta 0000001)', () => {
   db = nuevaBaseEnMemoria()
   const usuarioId = db.prepare("SELECT id FROM usuarios WHERE usuario = 'admin'").get().id
   registrarTasa({ valorBcv: 100, valorUsdt: 120, usuarioId })
@@ -102,5 +102,5 @@ test('después del reinicio se puede operar de nuevo (nueva venta 0001)', () => 
   registrarTasa({ valorBcv: 100, valorUsdt: 120, usuarioId })
   const clienteId2 = crearCliente({ nombre: 'Cliente B' }).id
   const venta = crearVenta({ clienteId: clienteId2, usuarioId, items: [{ precioId, cantidad: 2 }] })
-  assert.equal(venta.numero_ticket, '0001')
+  assert.equal(venta.numero_ticket, '0000001')
 })
